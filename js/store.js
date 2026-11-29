@@ -455,6 +455,7 @@ function buildState(d) {
     showArchive: !!ui.showArchive,
     personOpen: ui.personOpen || '',
     q_dash: ui.q_dash || '', q_gongsu: ui.q_gongsu || '', q_teams: ui.q_teams || '',
+    q_contacts: ui.q_contacts || '',
     myGsMonth: ui.myGsMonth || todayKey().slice(0, 7),
     hcDate: /^\d{4}-\d{2}-\d{2}$/.test(String(ui.hcDate || '')) ? ui.hcDate : todayKey(),
     hcMonth: ui.hcMonth || todayKey().slice(0, 7),

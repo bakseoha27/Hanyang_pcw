@@ -5,7 +5,7 @@ var ADMIN_TABS = [['dash', '전체 현황', '📊'], ['teams', '팀·조', '🧩
 /* 양중 모드 — PC 에서는 상단 탭, 모바일에서는 하단 탭 4개 */
 var LIFTING_TABS = [['all', '전체보기', '🏗️'], ['forklift', '지게차일정', '🚜'], ['orders', '자재주문내역', '📦'], ['tools', '공도구리스트', '🧰']];
 var TABS = {
-  worker: [['home', '근태', '🕒'], ['report', '작업일보', '📝']],
+  worker: [['home', '근태', '🕒'], ['contacts', '연락처', '📒'], ['report', '작업일보', '📝']],
   lifting: LIFTING_TABS,
   admin: ADMIN_TABS,
   manager: ADMIN_TABS
@@ -176,7 +176,7 @@ function renderTabs() {
 /* =========================================================
    이름 검색 · 공수 일괄 적용 (관리자·팀장 200명 규모)
    ========================================================= */
-var NAME_LISTS = ['dash', 'gongsu', 'teams'];
+var NAME_LISTS = ['dash', 'gongsu', 'teams', 'contacts'];
 function normNameQ(s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); }
 function nameQuery(key) { return normNameQ(state.ui['q_' + key]); }
 function nameSearchHTML(key, ph) {
@@ -1022,6 +1022,7 @@ function workerView() {
   var p = me();
   if (!p) { return ''; }
   if (p.status === 'resigned') { return resignedWorkerView(p); }
+  if (state.ui.workerTab === 'contacts') { return contactsView(p); }
   if (state.ui.workerTab === 'report') { return teamReport(p); }
   return workerHome(p);
 }
@@ -1139,6 +1140,61 @@ function workerHome(p) {
     '<div class="muted">' + teamLabel(p.teamId) + ' · ' + esc(p.job) + ' · 한양이엔지(주) PCW</div></div></div>' +
     attCard + leaveCard + earlyCard + pdfQuickHTML() + resignCard +
     '<div class="foot-note">한양 pcw팀 · Supabase 실시간 저장</div>';
+}
+
+/* =========================================================
+   연락처 (기술인) — 이름 · 직종 · 연락처 · 생년월일
+   · 재직중(status = active) 기술인만 · 단가(daily_rate)는 화면에 절대 넣지 않는다
+   · 이름을 누르면 [연락처에 저장(.vcf)] · [전화걸기] 시트가 열린다
+   ========================================================= */
+function contactPeople() {
+  return state.people.filter(function (p) { return p.status === 'active'; })
+    .slice()
+    .sort(function (a, b) {
+      return String(a.name).localeCompare(String(b.name), 'ko') ||
+        String(a.job || '').localeCompare(String(b.job || ''), 'ko');
+    });
+}
+/* 검색용 글자 : 이름 · 직종 · 전화(표시형·숫자만) · 생년월일(표시형·8자리·6자리) */
+function contactSearchKey(p) {
+  var b = String(p.birth || '').replace(/[^0-9]/g, '');
+  return normNameQ([
+    p.name, p.job,
+    p.phone, phoneDigits(p.phone),
+    b, b.slice(2), birthText(p.birth)
+  ].join(' '));
+}
+function contactsView(p) {
+  var list = contactPeople();
+  var myId = p ? p.id : '';
+  var rows = list.map(function (w) {
+    var tel = phoneDigits(w.phone);
+    return '<div class="p-row ct-row" data-act="contactOpen" data-id="' + w.id + '" data-name="' + esc(contactSearchKey(w)) + '">' +
+      '<span class="av">' + esc(String(w.name || '?').slice(0, 1)) + '</span>' +
+      '<span class="p-main">' +
+      '<span class="ct-top"><b class="ct-name">' + esc(w.name) + '</b>' +
+      (w.id === myId ? '<span class="tag tag-me">나</span>' : '') +
+      '<span class="tag tag-job">' + esc(w.job || '기술인') + '</span></span>' +
+      '<span class="ct-line">' +
+      '<span class="ct-k">연락처</span><b class="ct-v">' + (tel ? esc(phonePretty(w.phone)) : '미등록') + '</b>' +
+      '<span class="ct-sep">·</span>' +
+      '<span class="ct-k">생년월일</span><b class="ct-v">' + (w.birth ? esc(birthText(w.birth)) : '미등록') + '</b>' +
+      '</span></span>' +
+      '<span class="ct-go">›</span></div>';
+  }).join('');
+
+  return '<div class="card">' +
+    '<div class="card-head"><div><div class="sec-t">📒 연락처</div>' +
+    '<div class="muted">한양이엔지(주) PCW팀 · 재직 기술인</div></div>' +
+    '<span class="muted" data-count="contacts">' + list.length + '명</span></div>' +
+    nameSearchHTML('contacts', '이름 · 직종 · 전화 · 생년월일 검색') +
+    '<div class="ct-list" data-list="contacts">' +
+    (rows || '<div class="empty">등록된 인원이 없습니다.</div>') +
+    '<div class="empty q-empty hide">검색 결과가 없습니다.</div>' +
+    '</div>' +
+    '<div class="hint">이름을 누르면 <b>연락처에 저장</b>(휴대폰 주소록에 추가) 과 <b>전화걸기</b>를 고를 수 있어요.</div>' +
+    '</div>' +
+    '<div class="foot-note">한양 pcw팀 · 연락처는 재직 기술인 ' + list.length + '명만 표시됩니다</div>';
 }
 
 /* =========================================================

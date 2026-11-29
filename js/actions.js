@@ -1785,6 +1785,13 @@ var ACTIONS = {
   },
   bulkGsDo: function () { bulkApplyNow(); },
   openPerson: function (el) { openPerson(el.getAttribute('data-id')); },
+  /* ----- 연락처 (기술인) : 시트 열기 · .vcf 내려받기 (읽기만 · DB 쓰기 없음) ----- */
+  contactOpen: function (el) { openContactSheet(el.getAttribute('data-id')); },
+  contactVcard: function (el) {
+    var w = personById(el.getAttribute('data-id'));
+    if (!w) { toast('연락처 정보를 찾지 못했어요.<br>다시 시도해 주세요.'); return; }
+    downloadVcard(w);
+  },
   pmonth: function (el) {
     var d = parseInt(el.getAttribute('data-d'), 10);
     state.ui.pMonth = shiftMonth(state.ui.pMonth || todayKey().slice(0, 7), d);
@@ -3139,6 +3146,79 @@ function exportToolsXlsx() {
   });
   XLSX.writeFile(wb, '한양이엔지(PCW) 공도구 점검 리스트_' + todayKey().replace(/-/g, '') + '.xlsx');
 }
+
+/* =========================================================
+   연락처 (기술인) — 인원 시트 · 휴대폰 주소록 저장용 .vcf
+   · 이름 · 직종 · 연락처 · 생년월일만 넣고, 단가(daily_rate)는 절대 넣지 않는다
+   ========================================================= */
+function openContactSheet(id) {
+  var w = personById(id);
+  if (!w) { toast('연락처 정보를 찾지 못했어요.<br>연결을 확인하고 다시 시도해 주세요.'); return; }
+  var tel = phoneDigits(w.phone);
+  var body =
+    '<div class="ct-hero">' +
+    '<span class="av lg">' + esc(String(w.name || '?').slice(0, 1)) + '</span>' +
+    '<div class="ct-hero-main"><div class="ct-h-name">' + esc(w.name) + '</div>' +
+    '<div class="muted">' + esc(w.job || '기술인') + ' · ' + esc(teamLabel(w.teamId)) + ' · 한양이엔지(주) PCW</div></div>' +
+    '</div>' +
+    '<div class="ct-kv"><span>연락처</span><b>' + (tel ? esc(phonePretty(w.phone)) : '미등록') + '</b></div>' +
+    '<div class="ct-kv"><span>생년월일</span><b>' + (w.birth ? esc(birthText(w.birth)) : '미등록') + '</b></div>' +
+    '<div class="btn-row ct-acts">' +
+    '<button class="btn btn-primary" data-act="contactVcard" data-id="' + w.id + '">📥 연락처에 저장</button>' +
+    (tel
+      ? '<a class="btn btn-ghost" href="tel:' + esc(tel) + '">📞 전화걸기</a>'
+      : '<button class="btn btn-ghost" disabled>📞 번호 없음</button>') +
+    '</div>' +
+    '<div class="hint"><b>연락처에 저장</b>을 누르면 이름 · 전화 · 생년월일이 담긴 .vcf 파일이 내려받아집니다. 파일을 열면 휴대폰 연락처에 <b>한양이엔지 PCW팀</b>으로 추가됩니다.</div>';
+  openSheet('연락처', body, '<button class="btn btn-ghost" data-act="closeSheet">닫기</button>');
+}
+
+/* vCard 값 이스케이프 (역슬래시 · 줄바꿈 · 쉼표 · 세미콜론) */
+function vcEsc(s) {
+  return String(s === null || s === undefined ? '' : s)
+    .replace(/\\/g, '\\')
+    .replace(/\r?\n/g, '\\n')
+    .replace(/,/g, '\\,')
+    .replace(/;/g, '\\;');
+}
+/* vCard 3.0 · UTF-8 — 안드로이드·아이폰 연락처가 그대로 읽는 형식 */
+function vcardText(w) {
+  var name = String(w.name || '').trim();
+  var tel = phoneDigits(w.phone);
+  var bd = /^\d{4}-\d{2}-\d{2}$/.test(String(w.birth || '')) ? String(w.birth) : '';
+  var lines = ['BEGIN:VCARD', 'VERSION:3.0'];
+  lines.push('N:;' + vcEsc(name) + ';;;');
+  lines.push('FN:' + vcEsc(name));
+  lines.push('ORG:한양이엔지 PCW팀');
+  if (tel) { lines.push('TEL;TYPE=CELL:' + vcEsc(phonePretty(w.phone) || tel)); }
+  if (bd) { lines.push('BDAY:' + bd); }
+  lines.push('END:VCARD');
+  return lines.join('\r\n') + '\r\n';
+}
+function downloadVcard(w) {
+  var text = vcardText(w);
+  var safe = String(w.name || '연락처').replace(/[\\/:*?"<>|\s]/g, '');
+  var fname = '한양PCW_' + (safe || '연락처') + '.vcf';
+  try {
+    var blob = new Blob([text], { type: 'text/vcard;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = fname;
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () {
+      try { if (a.parentNode) { a.parentNode.removeChild(a); } } catch (e) { /* noop */ }
+      try { URL.revokeObjectURL(url); } catch (e2) { /* noop */ }
+    }, 2500);
+    toast('<b>' + esc(w.name) + '</b> 님 연락처 파일을 내려받았어요<br>파일을 열면 연락처에 추가됩니다');
+  } catch (err) {
+    toast('연락처 파일을 만들지 못했어요 · 다시 시도해 주세요.');
+  }
+}
+
 
 /* =========================================================
    이벤트 · 시작
