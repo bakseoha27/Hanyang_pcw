@@ -1499,6 +1499,22 @@ a.btn{text-decoration:none;}
   font-size:13px;font-weight:700;color:#475467;border-bottom:1px solid #F6F7FA;}
 .ct-kv:last-of-type{border-bottom:0;}
 .ct-kv b{font-size:14px;font-weight:900;color:#101828;font-variant-numeric:tabular-nums;}
+.ct-v-dim{color:#98A2B3 !important;font-weight:700 !important;}
+/* 연락처 · 개인 메모 */
+.ct-memo{display:block;margin-top:5px;padding:4px 8px;border-radius:8px;background:#F8FAFC;
+  font-size:11.5px;font-weight:700;color:#667085;line-height:1.45;letter-spacing:-.2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+.ct-memo-box{border-top:1px solid #F1F3F8;margin-top:14px;padding-top:12px;}
+.ct-memo-t{font-size:12px;font-weight:900;color:#101828;letter-spacing:-.3px;margin-bottom:7px;}
+.ct-memo-in{min-height:78px;font-size:14px;font-weight:600;}
+.ct-memo-acts{margin-top:8px;}
+.ct-memo-acts>.btn{flex:0 0 auto;min-width:76px;}
+.ct-memo-state{font-size:11px;color:#98A2B3;margin-top:7px;letter-spacing:-.2px;}
+/* 내 정보 · 연락처 생년월일 비공개 */
+.mi-toggle{display:flex;align-items:center;gap:9px;margin-top:11px;padding:11px 12px;
+  border:1.5px solid var(--line);border-radius:12px;background:#FCFCFD;
+  font-size:13.5px;font-weight:800;color:#344054;letter-spacing:-.3px;}
+.mi-toggle input{width:20px;height:20px;accent-color:var(--blue);flex:0 0 auto;margin:0;}
 .ct-acts{margin-top:12px;}
 @media (min-width:900px){
   .ct-row{padding:12px 8px;border-radius:11px;border-bottom:0;}

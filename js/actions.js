@@ -1224,11 +1224,13 @@ var ACTIONS = {
     p.job = $('#mi_job').value || p.job;
     if ($('#mi_hire')) { p.hireDate = $('#mi_hire').value || ''; }
     p.certs = mergeMyCerts(p.certs, $$('#miCertList .mi-cert-on'), $$('#miCertList .mi-cert-exp'));
+    var hideEl = $('#mi_hidebirth');
+    p.hideBirth = hideEl ? !!hideEl.checked : !!p.hideBirth;
     var s = sessionRead();
     if (s && s.personId === p.id) { sessionSave(p, state.role); }
     patchWorker(p.id, {
       name: p.name, birth_date: p.birth, phone: p.phone, job_type: p.job, hire_date: p.hireDate || null,
-      certs_json: p.certs
+      certs_json: p.certs, hide_birthdate: !!p.hideBirth
     }, '내 정보 저장');
     render();
     openSettings(p);
@@ -1787,6 +1789,26 @@ var ACTIONS = {
   openPerson: function (el) { openPerson(el.getAttribute('data-id')); },
   /* ----- 연락처 (기술인) : 시트 열기 · .vcf 내려받기 (읽기만 · DB 쓰기 없음) ----- */
   contactOpen: function (el) { openContactSheet(el.getAttribute('data-id')); },
+  /* 개인 메모 저장 / 지우기 (worker_memos · author_id = 지금 로그인한 사람) */
+  saveContactMemo: function (el) {
+    var p = me();
+    var w = personById(el.getAttribute('data-id'));
+    if (!p || !w) { toast('로그인 정보를 확인하지 못했어요.'); return; }
+    var box = $('#ct_memo');
+    saveContactMemoRow(p.id, w.id, box ? box.value : '');
+    render();
+    var saved = myMemoOf(w.id);
+    var clr = $('#ct_memo_clr');
+    if (clr) { clr.classList.toggle('hide', !saved); }
+    var st = $('#ct_memo_state');
+    if (st) { st.textContent = saved ? ('저장됨 · ' + nowHM()) : '메모는 나에게만 보입니다'; }
+    toast(saved ? '메모를 저장했어요 · 나만 볼 수 있어요' : '메모를 지웠어요');
+  },
+  clearContactMemo: function (el) {
+    var box = $('#ct_memo');
+    if (box) { box.value = ''; }
+    ACTIONS.saveContactMemo(el);
+  },
   contactVcard: function (el) {
     var w = personById(el.getAttribute('data-id'));
     if (!w) { toast('연락처 정보를 찾지 못했어요.<br>다시 시도해 주세요.'); return; }
@@ -3155,6 +3177,9 @@ function openContactSheet(id) {
   var w = personById(id);
   if (!w) { toast('연락처 정보를 찾지 못했어요.<br>연결을 확인하고 다시 시도해 주세요.'); return; }
   var tel = phoneDigits(w.phone);
+  var mine = !!(state.auth && state.auth.personId === w.id);
+  var born = contactBirthLine(w);
+  var hidden = (born === '비공개');
   var body =
     '<div class="ct-hero">' +
     '<span class="av lg">' + esc(String(w.name || '?').slice(0, 1)) + '</span>' +
@@ -3162,15 +3187,39 @@ function openContactSheet(id) {
     '<div class="muted">' + esc(w.job || '기술인') + ' · ' + esc(teamLabel(w.teamId)) + ' · 한양이엔지(주) PCW</div></div>' +
     '</div>' +
     '<div class="ct-kv"><span>연락처</span><b>' + (tel ? esc(phonePretty(w.phone)) : '미등록') + '</b></div>' +
-    '<div class="ct-kv"><span>생년월일</span><b>' + (w.birth ? esc(birthText(w.birth)) : '미등록') + '</b></div>' +
+    '<div class="ct-kv"><span>생년월일</span><b' + (hidden ? ' class="ct-v-dim"' : '') + '>' + esc(born) + '</b></div>' +
     '<div class="btn-row ct-acts">' +
-    '<button class="btn btn-primary" data-act="contactVcard" data-id="' + w.id + '">📥 연락처에 저장</button>' +
+    '<button class="btn btn-line" data-act="contactVcard" data-id="' + w.id + '">📥 연락처에 저장</button>' +
     (tel
-      ? '<a class="btn btn-ghost" href="tel:' + esc(tel) + '">📞 전화걸기</a>'
-      : '<button class="btn btn-ghost" disabled>📞 번호 없음</button>') +
+      ? '<a class="btn btn-line" href="tel:' + esc(tel) + '">📞 전화걸기</a>'
+      : '<button class="btn btn-line" disabled>📞 번호 없음</button>') +
     '</div>' +
-    '<div class="hint"><b>연락처에 저장</b>을 누르면 이름 · 전화 · 생년월일이 담긴 .vcf 파일이 내려받아집니다. 파일을 열면 휴대폰 연락처에 <b>한양이엔지 PCW팀</b>으로 추가됩니다.</div>';
+    '<div class="hint"><b>연락처에 저장</b>을 누르면 이름 · 전화' + (hidden ? '' : ' · 생년월일') +
+    '이 담긴 .vcf 파일이 내려받아집니다. 파일을 열면 휴대폰 연락처에 <b>한양이엔지 PCW팀</b>으로 추가됩니다.</div>' +
+    (state.auth && !mine ? '<div class="ct-memo-box" id="ct_memo_box">' + contactMemoBoxHTML(w) + '</div>' : '') +
+    (state.auth && mine ? '<div class="hint">내 메모는 연락처 탭에서 다른 사람을 고를 때 적을 수 있어요.</div>' : '');
   openSheet('연락처', body, '<button class="btn btn-ghost" data-act="closeSheet">닫기</button>');
+}
+
+/* 시트 · 목록에 보이는 생년월일 (본인 것이거나 공개한 경우만 숫자, 아니면 비공개) */
+function contactBirthLine(w) {
+  var mine = !!(state.auth && state.auth.personId === w.id);
+  if (w.hideBirth && !mine) { return '비공개'; }
+  return w.birth ? birthText(w.birth) : '미등록';
+}
+
+/* 연락처 시트의 메모 칸 (나만 보는 메모 · 저자 = 지금 로그인한 사람) */
+function contactMemoBoxHTML(w) {
+  var memo = myMemoOf(w.id);
+  var at = (myMemos()[w.id] || {}).at;
+  var stateTxt = memo ? ('저장됨' + (at ? ' · ' + kstDate(at) + ' ' + kstHM(at) : '')) : '메모는 나에게만 보입니다';
+  return '<div class="ct-memo-t">메모</div>' +
+    '<textarea id="ct_memo" class="ct-memo-in" rows="3" maxlength="300" placeholder="이 사람에 대해 나만 보는 메모">' + esc(memo) + '</textarea>' +
+    '<div class="btn-row ct-memo-acts">' +
+    '<button class="btn btn-line sm" data-act="saveContactMemo" data-id="' + w.id + '">저장</button>' +
+    '<button class="btn btn-ghost sm' + (memo ? '' : ' hide') + '" id="ct_memo_clr" data-act="clearContactMemo" data-id="' + w.id + '">지우기</button>' +
+    '</div>' +
+    '<div class="ct-memo-state" id="ct_memo_state">' + esc(stateTxt) + '</div>';
 }
 
 /* vCard 값 이스케이프 (역슬래시 · 줄바꿈 · 쉼표 · 세미콜론) */
@@ -3185,7 +3234,9 @@ function vcEsc(s) {
 function vcardText(w) {
   var name = String(w.name || '').trim();
   var tel = phoneDigits(w.phone);
-  var bd = /^\d{4}-\d{2}-\d{2}$/.test(String(w.birth || '')) ? String(w.birth) : '';
+  var mine = !!(state.auth && state.auth.personId === w.id);
+  var bdOpen = !w.hideBirth || mine;   /* 생년월일 비공개면 BDAY 를 넣지 않는다 */
+  var bd = bdOpen && /^\d{4}-\d{2}-\d{2}$/.test(String(w.birth || '')) ? String(w.birth) : '';
   var lines = ['BEGIN:VCARD', 'VERSION:3.0'];
   lines.push('N:;' + vcEsc(name) + ';;;');
   lines.push('FN:' + vcEsc(name));
@@ -3414,6 +3465,7 @@ async function boot() {
   }
   startAutoRefresh();
   pushSyncToken();
+  loadMyMemos();
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     navigator.serviceWorker.register('sw.js').catch(function () { /* 오프라인 캐시는 없어도 동작 */ });
   }

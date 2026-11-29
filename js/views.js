@@ -817,6 +817,9 @@ function openMyInfoEdit(p) {
     '<label class="field"><span>직종</span><select id="mi_job">' + jobOptionsHTML(p.job) + '</select></label>' +
     '<label class="field"><span>입사일자</span><input id="mi_hire" type="date" value="' + esc(p.hireDate || '') + '"></label>' +
     '</div>' +
+    '<label class="mi-toggle"><input type="checkbox" id="mi_hidebirth"' + (p.hideBirth ? ' checked' : '') + '>' +
+    '<span>연락처에 생년월일 비공개</span></label>' +
+    '<div class="hint">켜 두면 <b>연락처 탭</b>과 내려받은 <b>.vcf</b> 에 생년월일 대신 <b>비공개</b>가 표시됩니다. 전화번호는 그대로 보입니다.</div>' +
     '<div class="hint">이름 · 직종 · 연락처 · 생년월일 · 입사일자는 관리자 인원 목록에도 바로 반영됩니다. 생년월일은 <b>숫자 6자리(961228)</b> 또는 <b>8자리(19961228)</b>로 적어 주세요.</div>' +
     '<div class="sect">' +
     '<div class="sect-t">보유 자격</div>' +
@@ -1155,20 +1158,31 @@ function contactPeople() {
         String(a.job || '').localeCompare(String(b.job || ''), 'ko');
     });
 }
-/* 검색용 글자 : 이름 · 직종 · 전화(표시형·숫자만) · 생년월일(표시형·8자리·6자리) */
+/* 검색용 글자 : 이름 · 직종 · 전화(표시형·숫자만) · 생년월일(비공개면 제외) · 내 메모 */
+function contactBirthVisible(p) {
+  return !p.hideBirth || !!(state.auth && state.auth.personId === p.id);
+}
 function contactSearchKey(p) {
-  var b = String(p.birth || '').replace(/[^0-9]/g, '');
+  var b = contactBirthVisible(p) ? String(p.birth || '').replace(/[^0-9]/g, '') : '';
   return normNameQ([
     p.name, p.job,
     p.phone, phoneDigits(p.phone),
-    b, b.slice(2), birthText(p.birth)
+    b, b.slice(2), b ? birthText(p.birth) : '',
+    myMemoOf(p.id)
   ].join(' '));
+}
+/* 목록에 보이는 메모 한 줄 (길면 …) */
+function memoShort(s) {
+  var t = String(s || '').replace(/\s+/g, ' ').trim();
+  return t.length > 46 ? t.slice(0, 46) + '…' : t;
 }
 function contactsView(p) {
   var list = contactPeople();
   var myId = p ? p.id : '';
   var rows = list.map(function (w) {
     var tel = phoneDigits(w.phone);
+    var bdOpen = contactBirthVisible(w);
+    var memo = myMemoOf(w.id);
     return '<div class="p-row ct-row" data-act="contactOpen" data-id="' + w.id + '" data-name="' + esc(contactSearchKey(w)) + '">' +
       '<span class="av">' + esc(String(w.name || '?').slice(0, 1)) + '</span>' +
       '<span class="p-main">' +
@@ -1178,8 +1192,12 @@ function contactsView(p) {
       '<span class="ct-line">' +
       '<span class="ct-k">연락처</span><b class="ct-v">' + (tel ? esc(phonePretty(w.phone)) : '미등록') + '</b>' +
       '<span class="ct-sep">·</span>' +
-      '<span class="ct-k">생년월일</span><b class="ct-v">' + (w.birth ? esc(birthText(w.birth)) : '미등록') + '</b>' +
-      '</span></span>' +
+      (bdOpen
+        ? '<span class="ct-k">생년월일</span><b class="ct-v">' + (w.birth ? esc(birthText(w.birth)) : '미등록') + '</b>'
+        : '<span class="ct-k">생년월일</span><b class="ct-v ct-v-dim">비공개</b>') +
+      '</span>' +
+      (memo ? '<span class="ct-memo">' + esc(memoShort(memo)) + '</span>' : '') +
+      '</span>' +
       '<span class="ct-go">›</span></div>';
   }).join('');
 
@@ -1187,7 +1205,7 @@ function contactsView(p) {
     '<div class="card-head"><div><div class="sec-t">📒 연락처</div>' +
     '<div class="muted">한양이엔지(주) PCW팀 · 재직 기술인</div></div>' +
     '<span class="muted" data-count="contacts">' + list.length + '명</span></div>' +
-    nameSearchHTML('contacts', '이름 · 직종 · 전화 · 생년월일 검색') +
+    nameSearchHTML('contacts', '이름 · 직종 · 전화 · 생년월일 · 메모 검색') +
     '<div class="ct-list" data-list="contacts">' +
     (rows || '<div class="empty">등록된 인원이 없습니다.</div>') +
     '<div class="empty q-empty hide">검색 결과가 없습니다.</div>' +

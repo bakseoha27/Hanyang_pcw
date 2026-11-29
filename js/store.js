@@ -25,6 +25,7 @@ var state = {
   ppeItems: [],               /* 안전보호구·시설물 품목 (ppe_items · 없으면 기본 8종) */
   docs: { risk: [], spec: [] },
   draft: null,
+  memos: {},                  /* worker_memos · 내가 쓴 개인 메모 { targetId: {memo, at} } */
   ui: {},
   sync: { phase: 'loading', at: null, err: '' }
 };
@@ -244,6 +245,7 @@ function mapWorker(w) {
     id: w.id,
     name: w.name || '',
     birth: w.birth_date || '',
+    hideBirth: !!w.hide_birthdate,   /* 연락처에 생년월일 비공개 */
     phone: w.phone || '',
     job: w.job_type || '배관공',
     price: w.daily_rate === null || w.daily_rate === undefined ? 0 : (+w.daily_rate || 0),
@@ -289,6 +291,7 @@ function buildState(d) {
     ppeItems: [],
     docs: { risk: [], spec: [] },
     draft: state.draft,
+    memos: state.memos || {},
     ui: state.ui,
     sync: state.sync
   };
@@ -680,6 +683,8 @@ function sessionSave(p, role) {
       at: new Date().toISOString()
     }));
   } catch (e) { /* 저장 불가 */ }
+  /* 로그인한 사람의 개인 메모를 다시 받아 온다 (다른 계정 메모가 남지 않게 교체) */
+  loadMyMemos();
 }
 function sessionSetRole(r) {
   var s = sessionRead();
@@ -694,6 +699,7 @@ function logOut() {
   pushClearToken();          /* 이 휴대폰의 푸시 토큰 연결을 끊는다 */
   sessionClear();
   state.auth = null;
+  state.memos = {};          /* 다른 계정 메모가 화면에 남지 않게 비운다 */
   state.role = 'worker';
   state.draft = null;
   state.ui.privacyChecked = false;
@@ -711,6 +717,47 @@ function me() {
   return personById(state.auth.personId) || null;
 }
 function personById(id) { return state.people.filter(function (p) { return p.id === id; })[0] || null; }
+
+/* ---------- 개인 메모 (worker_memos · 내가 쓴 메모만 불러오고, 화면에도 내 것만 보인다) ---------- */
+function myMemos() { if (!state.memos) { state.memos = {}; } return state.memos; }
+function myMemoOf(targetId) {
+  var m = myMemos()[targetId];
+  return (m && m.memo) ? String(m.memo) : '';
+}
+async function loadMyMemos() {
+  var s = sessionRead();
+  if (!s) { state.memos = {}; return false; }
+  var r = await apiGet('/rest/v1/worker_memos?select=target_id,memo,updated_at&author_id=' + sbEq(s.personId));
+  if (!r.ok || !Array.isArray(r.data)) { return false; }
+  var m = {};
+  r.data.forEach(function (row) {
+    if (!row || !row.target_id || !row.memo) { return; }
+    m[row.target_id] = { memo: row.memo, at: row.updated_at || '' };
+  });
+  state.memos = m;
+  if (state.ready && typeof render === 'function') { render(); }
+  return true;
+}
+/* 메모 저장(빈 값이면 삭제) · 실패하면 apiWrite 가 보관함에 넣어 다음 접속에 다시 보낸다 */
+function saveContactMemoRow(authorId, targetId, memo) {
+  var m = myMemos();
+  var text = String(memo === null || memo === undefined ? '' : memo).replace(/\s+$/, '').replace(/^\s+/, '');
+  if (!text) {
+    delete m[targetId];
+    return apiWrite({
+      m: 'DELETE',
+      path: '/rest/v1/worker_memos?author_id=' + sbEq(authorId) + '&target_id=' + sbEq(targetId),
+      prefer: 'return=minimal', label: '메모 삭제'
+    });
+  }
+  m[targetId] = { memo: text, at: new Date().toISOString() };
+  return apiWrite({
+    m: 'POST',
+    path: '/rest/v1/worker_memos?on_conflict=author_id,target_id',
+    body: { author_id: authorId, target_id: targetId, memo: text, updated_at: new Date().toISOString() },
+    prefer: 'resolution=merge-duplicates,return=minimal', label: '메모 저장'
+  });
+}
 function teamById(id) { return state.teams.filter(function (t) { return t.id === id; })[0] || null; }
 function activePeople() { return state.people.filter(function (p) { return p.status !== 'resigned'; }); }
 function resignedPeople() { return state.people.filter(function (p) { return p.status === 'resigned'; }); }
