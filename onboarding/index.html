@@ -132,7 +132,7 @@
         </div>
         <div class="field">
           <label for="account_number">계좌번호<span class="req">*</span></label>
-          <input type="tel" id="account_number" inputmode="numeric" placeholder="숫자와 -">
+          <input type="tel" id="account_number" inputmode="numeric" placeholder="숫자만 적어도 - 가 들어갑니다" maxlength="20">
         </div>
       </div>
 
@@ -164,9 +164,12 @@
           <label for="blood_type">혈액형<span class="req">*</span></label>
           <select id="blood_type">
             <option value="">선택</option>
-            <option value="A">A</option><option value="B">B</option>
-            <option value="O">O</option><option value="AB">AB</option>
+            <option value="A(+)형">A(+)형</option><option value="B(+)형">B(+)형</option>
+            <option value="O(+)형">O(+)형</option><option value="AB(+)형">AB(+)형</option>
+            <option value="A(-)형">A(-)형</option><option value="B(-)형">B(-)형</option>
+            <option value="O(-)형">O(-)형</option><option value="AB(-)형">AB(-)형</option>
           </select>
+          <p class="sub">Rh 음성만 (-) 로 고르시면 됩니다. 잘 모르시면 (+) 를 골라 주세요.</p>
         </div>
         <div class="field">
           <label for="total_career">총 경력<span class="req">*</span></label>
@@ -521,6 +524,6 @@
 <script src="js/guide.js"></script>
 <script src="vendor/pdfjs/pdf.min.js"></script>
 <script src="js/exam.js"></script>
-<script src="js/submit.v12.js"></script>
+<script src="js/submit.v13.js"></script>
 </body>
 </html>
