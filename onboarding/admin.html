@@ -300,6 +300,21 @@
   </div>
 </div>
 
+<!-- 서류 ZIP — 묶는 방법 고르기 (v16) -->
+<div class="modal" id="zipChoiceModal">
+  <div class="bg" data-close></div>
+  <div class="sheet">
+    <div class="head"><b>📦 서류 ZIP 다운로드</b><button type="button" data-close>✕</button></div>
+    <div class="body">
+      <p class="sub" id="zipChoiceSub" style="margin:0 0 14px;font-size:13px;color:#475467;line-height:1.65;font-weight:700"></p>
+      <button type="button" class="btn" data-zipgroup="person">👤 사람별로 묶기</button>
+      <p class="sub" style="margin:7px 0 16px;font-size:11.5px;color:#98A2B3;line-height:1.55">이름 폴더 안에 그 사람 서류를 모두 넣습니다.　예) 홍길동/신분증(홍길동).jpg</p>
+      <button type="button" class="btn ghost" data-zipgroup="type">📂 서류 종류별로 묶기</button>
+      <p class="sub" style="margin:7px 0 2px;font-size:11.5px;color:#98A2B3;line-height:1.55">이수증 · 신분증 · 건강검진 · 통장사본 · 증명사진 · 경력증명서 · 소견서 · 약봉투 폴더로 모읍니다.　예) 신분증/신분증(홍길동).jpg</p>
+    </div>
+  </div>
+</div>
+
 <div id="toast"></div>
 
 <script src="vendor/exceljs.min.js"></script>
@@ -307,6 +322,6 @@
 <script src="vendor/pdfjs/pdf.min.js"></script>
 <script src="js/exam.js"></script>
 <script src="js/config.v12.js"></script>
-<script src="js/admin.v15.js"></script>
+<script src="js/admin.v16.js"></script>
 </body>
 </html>
