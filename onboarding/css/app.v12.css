@@ -165,6 +165,9 @@ input.sync{background:#F4F7FF;color:#475467;}
 .btn.green{background:var(--green);box-shadow:0 10px 24px -12px rgba(18,183,106,.9);}
 .btn.red{background:var(--red);box-shadow:0 10px 24px -12px rgba(240,68,56,.9);}
 .btn.gray{background:#EFF3FA;color:#344054;box-shadow:none;}
+/* 하얀 버튼 — 관리자 액션 버튼 공통 */
+.btn.white{background:#fff;color:#344054;border:1.5px solid var(--line);box-shadow:none;}
+.btn.white:active{background:#F6F8FC;}
 
 /* modal */
 .modal{position:fixed;inset:0;z-index:80;display:none;}
