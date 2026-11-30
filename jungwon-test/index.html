@@ -615,6 +615,17 @@
     pick('tbm', 'X'); pick('tl', 'X'); val('#safety_edu_date', '2024-05-01');
     val('#portal_id', 'jwtest01'); val('#portal_pw', 'TestPw!2026');
     check('#agreeAll');
+    if (/[?&]ex=1/.test(location.search) && tok) {
+      fetch(CFG.url + CFG.otpFn, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: CFG.anon, Authorization: 'Bearer ' + CFG.anon },
+        body: JSON.stringify({ action: 'load', token: tok })
+      }).then(function (r) { return r.json(); }).then(function (d) {
+        if (d && d.ok && d.existing) {
+          document.dispatchEvent(new CustomEvent('jw:existing', { detail: { existing: d.existing } }));
+        }
+      });
+    }
   }
   if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', start); } else { start(); }
 })();

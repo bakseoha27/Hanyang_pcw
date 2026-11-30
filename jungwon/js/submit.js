@@ -120,7 +120,8 @@
     if (thumb) {
       var icon = thumb.getAttribute('data-icon') || thumb.textContent;
       thumb.setAttribute('data-icon', icon);
-      if (file && ALLOWED_IMG.test(file.type)) {
+      // 이미 제출한 서류를 불러올 때는 Blob 이 아니라 이름만 있는 객체라 썸네일을 만들지 않는다
+      if (file && ALLOWED_IMG.test(file.type) && typeof Blob !== 'undefined' && file instanceof Blob) {
         var u = URL.createObjectURL(file);
         thumb.innerHTML = '<img src="' + u + '" alt="">';
       } else {
