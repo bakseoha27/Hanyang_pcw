@@ -276,7 +276,7 @@ function bulkChecksVisible() {
 }
 
 /* 공수 일괄 적용 — 시간 선택창 항목
-   값 형식: "p:시작|종료" (프리셋) · "leave" (휴무 0공수) · "custom" (직접 입력) */
+   값 형식: "p:시작|종료" (프리셋) · "leave" (휴무 0공수) · "support"/"shop" (지원·외부샵장 1공수) · "custom" (직접 입력) */
 function bulkGsOptionsHTML() {
   var list = [
     ['p:07:00|11:00', '0.5공수 · 조퇴 (07:00~11:00)'],
@@ -284,6 +284,8 @@ function bulkGsOptionsHTML() {
     ['p:07:00|19:00', '1.5공수 (07:00~19:00)'],
     ['p:07:00|21:00', '2공수 (07:00~21:00)'],
     ['p:05:00|15:00', '조출 (05:00~15:00 · 1공수)'],
+    ['support', '지원 (07:00~17:00 · 1공수)'],
+    ['shop', '외부샵장 (07:00~17:00 · 1공수)'],
     ['leave', '휴무 (0공수)'],
     ['custom', '직접 입력 (시간 → 자동 공수계산)']
   ];
@@ -571,7 +573,8 @@ function adminLeaveManageHTML() {
     .sort(function (a, b) { return a.e.date === b.e.date ? a.p.name.localeCompare(b.p.name, 'ko') : (a.e.date > b.e.date ? -1 : 1); })
     .slice(0, 30);
   var html = '<div class="muted" style="margin:-4px 0 8px">휴무를 <b>승인</b>하면 0공수, <b>반려</b>하면 집계에서 빠집니다. 조퇴는 <b>승인</b>하면 신청한 근무시간 그대로, <b>반려</b>하면 신청 전 근태로 되돌립니다.</div>' +
-    '<button class="btn btn-line sm block" data-act="leaveProxyOpen">＋ 휴무 대리 등록</button>' +
+    '<button class="btn btn-line sm block" data-act="leaveProxyOpen">＋ 근태·휴무 대리 등록</button>' +
+    '<div class="hint" style="margin-top:6px">휴무(0공수) · 조퇴 · <b>지원 · 외부샵장(1공수)</b>을 관리자가 대신 등록합니다.</div>' +
     '<div class="divider"></div>' +
     '<div class="lvm-t">🏃 조퇴 · 대기 <b>' + ePend.length + '건</b></div>' +
     (ePend.length ? ePend.map(function (x) { return adminEarlyRowHTML(x, true); }).join('')
@@ -1078,10 +1081,12 @@ function workerHome(p) {
       (a && a.in && !a.out ? '<div class="small-note">퇴근할 때 <b>퇴근하기</b>를 눌러 주세요. 누른 시각이 관리자 화면에 바로 표시됩니다.</div>' : '');
   }
 
+  var wtToday = attTypeOf(p, todayKey());
   var attCard =
     '<div class="card">' +
     '<div class="card-head"><div><div class="sec-t">오늘 근태</div><div class="muted">' + longDate(todayKey()) + '</div></div>' +
     '<div class="clock" id="liveClock">' + nowHM() + '</div></div>' +
+    (wtToday && !edit ? '<div class="wt-line">' + workTypeBadge(wtToday) + ' 오늘은 <b>' + workTypeLabel(wtToday) + '</b> 근무로 등록되어 있어요 <span class="muted">(관리자 등록 · 기본 1공수)</span></div>' : '') +
     attInner +
     '</div>';
 
@@ -1630,8 +1635,10 @@ function adminGongsu() {
     var dsum = 0;
     var tds = mem.map(function (m) {
       var v = gongsuOn(m, k);
+      var wt = attTypeOf(m, k);
       dsum += v;
-      return '<td class="gs-c' + (v ? ' on v' + String(v).replace('.', '') : '') + '" data-v="' + v + '">' + (v ? fmtGs(v) : '·') + '</td>';
+      return '<td class="gs-c' + (v ? ' on v' + String(v).replace('.', '') : '') + (wt ? ' wt-' + wt : '') +
+        '" data-v="' + v + '"' + (wt ? ' title="' + workTypeLabel(wt) + '"' : '') + '>' + (v ? fmtGs(v) : '·') + '</td>';
     }).join('');
     return '<tr><td class="gs-name">' + shortDate(k) + '<em>' + wd(k) + '</em></td>' + tds +
       '<td class="gs-day">' + (dsum ? fmtGs(Math.round(dsum * 1000) / 1000) : '·') + '</td></tr>';
@@ -1943,12 +1950,18 @@ function openHcMonth(mk) {
 
 function adminTodayBody() {
   var ps = activePeople();
-  var cnt = { in: 0, out: 0, off: 0, none: 0 };
+  var cnt = { in: 0, out: 0, off: 0, none: 0, sup: 0, shop: 0 };
+  var wtList = [];
   ps.forEach(function (p) {
     var a = todayAtt(p);
     var lv = leaveOn(p, todayKey());
     if (lv) { cnt.off++; }
-    else if (a && a.in) { cnt.in++; if (a.out && !isFutureOut(a)) { cnt.out++; } }
+    else if (a && a.in) {
+      cnt.in++;
+      if (a.out && !isFutureOut(a)) { cnt.out++; }
+      if (a.type === 'support') { cnt.sup++; wtList.push(p); }
+      else if (a.type === 'shop') { cnt.shop++; wtList.push(p); }
+    }
     else { cnt.none++; }
   });
   var res = resignedPeople().length;
@@ -1965,6 +1978,11 @@ function adminTodayBody() {
     '<div class="stat"><div class="s-num c-res">' + res + '</div><div class="s-lab">퇴사 누적</div></div>' +
     '</div>' +
     '<div class="stat-foot">총 인원 <b>' + ps.length + '명</b> (퇴사자 제외) · 미출근 <b>' + cnt.none + '명</b></div>' +
+    (wtList.length ? '<div class="stat-foot wt-foot">' +
+      (cnt.sup ? '지원 <b>' + cnt.sup + '명</b>' : '') +
+      (cnt.sup && cnt.shop ? ' · ' : '') +
+      (cnt.shop ? '외부샵장 <b>' + cnt.shop + '명</b>' : '') +
+      ' <span class="muted">(출근에 포함 · 1공수)</span></div>' : '') +
     '</div>';
 
   var avgCard = !isAdminView() ? '' : '<div class="card">' +
@@ -2062,6 +2080,23 @@ function adminTodayBody() {
     '</div>';
 
   var todayLeaves = activePeople().filter(function (p) { return !!leaveOn(p, todayKey()); });
+  /* 오늘 지원 · 외부샵장 (2026-12-01) */
+  var wtCard = wtList.length ? '<div class="card">' +
+    '<div class="card-head"><div><div class="sec-t">오늘 지원 · 외부샵장</div>' +
+    '<div class="muted">' + longDate(todayKey()) + ' · ' + wtList.length + '명 · 기본 1공수</div></div>' +
+    '<span class="badge b-sup">지원 ' + cnt.sup + '</span> <span class="badge b-shop">샵장 ' + cnt.shop + '</span></div>' +
+    wtList.sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ko'); }).map(function (p) {
+      var t = attTypeOf(p, todayKey());
+      var a = todayAtt(p) || {};
+      return '<div class="p-row" data-act="openPerson" data-id="' + p.id + '">' +
+        '<span class="av">' + esc(p.name.slice(0, 1)) + '</span>' +
+        '<span class="p-main"><span class="p-name">' + esc(p.name) + ' ' + workTypeBadge(t) + '</span>' +
+        '<span class="p-sub">' + esc(teamLabel(p.teamId)) + ' · ' + esc(a.in || '-') + ' ~ ' + esc(a.out || '-') + ' · ' + fmtGs(gongsuOf(a)) + '공수</span></span>' +
+        '<span class="p-right"><span class="p-time">' + (p.teamId ? esc(teamLabel(p.teamId)) : '미배정') + '</span></span></div>';
+    }).join('') +
+    '<div class="hint">지원 · 외부샵장은 그날 근태를 07:00~17:00(1공수)으로 넣습니다. 시간을 바꾸려면 인원 이름을 눌러 <b>근태 저장 / 수정</b>에서 고치면 됩니다.</div>' +
+    '</div>' : '';
+
   var leaveCard = todayLeaves.length ? '<div class="card">' +
     '<div class="card-head"><div><div class="sec-t">오늘 휴무</div>' +
     '<div class="muted">' + longDate(todayKey()) + ' · ' + todayLeaves.length + '명</div></div>' +
@@ -2086,7 +2121,7 @@ function adminTodayBody() {
       noticeBannerHTML('admin') + schedSummaryHTML() + adminHeadcountCard() + tbmAlertHTML() + adminLiftCard() +
     '</div>' +
     '<div class="dash-col dash-col-r">' +
-      statCard + leaveCard + avgCard + peopleCard +
+      statCard + wtCard + leaveCard + avgCard + peopleCard +
     '</div>' +
     '</div>' +
     '<div class="foot-note">Supabase 실시간 저장 · 20초마다 자동 새로고침</div>';
@@ -2200,7 +2235,9 @@ function memberChipHTML(m, cf) {
 }
 function adminTeams() {
   var ps = activePeople();
-  var un = ps.filter(function (p) { return !p.teamId || !teamById(p.teamId); });
+  /* 미배정 인원은 가나다순 (2026-12-01) */
+  var un = ps.filter(function (p) { return !p.teamId || !teamById(p.teamId); })
+    .sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ko'); });
 
   var head = '<div class="card">' +
     '<div class="card-head"><div><div class="sec-t">팀 · 조 편성</div>' +
@@ -2238,6 +2275,8 @@ function adminTeams() {
       '<div class="btn-row">' +
       '<button class="btn btn-line sm" data-act="changeLeader" data-team="' + t.id + '">반장 변경</button>' +
       '<button class="btn btn-line sm" data-act="addMembers" data-team="' + t.id + '">조원 이동/추가</button>' +
+      '<button class="btn btn-line sm" data-act="renameTeam" data-team="' + t.id + '">조 이름 변경</button>' +
+      (isAdminView() ? '<button class="btn btn-line sm btn-del-team" data-act="askDeleteTeam" data-team="' + t.id + '">조 삭제</button>' : '') +
       '</div>' +
       '</div>';
   }).join('');
@@ -2246,7 +2285,7 @@ function adminTeams() {
   if (un.length) {
     unCard = '<div class="card unassigned team-card" data-teamcard="1">' +
       '<div class="card-head"><div><div class="team-name">미배정 ' + un.length + '명</div>' +
-      '<div class="team-sub">조를 지정하면 조 편성에 포함됩니다</div></div><span class="badge b-warn">미배정</span></div>' +
+      '<div class="team-sub">조를 지정하면 조 편성에 포함됩니다 · 가나다순</div></div><span class="badge b-warn">미배정</span></div>' +
       '<div class="chips">' + un.map(function (m) { return memberChipHTML(m, cf); }).join('') + '</div></div>';
   }
 
@@ -2417,10 +2456,11 @@ function myGsCalCellHTML(p, k, d, tk) {
   } else if (a && a.in) {
     var hmShort = function (t) { return String(t || '').replace(':00', ''); };
     inner += '<span class="mgc-b g' + String(gs).replace('.', '') + '">' + fmtGs(gs) + '</span>' +
-      '<span class="mgc-t">' + (a.out ? hmShort(a.in) + '~' + hmShort(a.out) : hmShort(a.in)) + '</span>';
+      '<span class="mgc-t' + (a.type ? ' wt' : '') + '">' +
+      (a.type ? esc(workTypeLabel(a.type)) : (a.out ? hmShort(a.in) + '~' + hmShort(a.out) : hmShort(a.in))) + '</span>';
   }
   return '<button class="' + cls + '" data-act="myGsPick" data-date="' + k + '" aria-label="' +
-    longDate(k) + ' 출퇴근 입력">' + inner + '</button>';
+    longDate(k) + ' 출퇴근 입력' + (a && a.type ? ' · ' + workTypeLabel(a.type) : '') + '">' + inner + '</button>';
 }
 
 function myGsCalHTML(p) {
@@ -2499,11 +2539,12 @@ function attBlockHTML(p, scope) {
     }
     var a = d.att;
     var gs = gongsuOf(a);
+    var wt = (a && a.type) ? a.type : '';
     var st = a.out ? '' : (k === todayKey() ? '<span class="badge b-work">근무중</span>' : '<span class="badge b-none">미퇴근</span>');
     return '<div class="att-tr">' + left +
       '<span class="at">' + (a.in || '--:--') + '</span>' +
       '<span class="at out">' + (a.out || '--:--') + '</span>' +
-      '<span class="ab"><span class="gs-badge g' + String(gs).replace('.', '') + '">' + fmtGs(gs) + '공수</span>' + st + '</span></div>';
+      '<span class="ab"><span class="gs-badge g' + String(gs).replace('.', '') + '">' + fmtGs(gs) + '공수</span>' + workTypeBadge(wt) + st + '</span></div>';
   }).join('');
 
   return '<div class="month-nav">' +
@@ -2530,6 +2571,11 @@ function openPerson(id) {
     '<div class="sect-t">출퇴근 기록 직접 입력 · 수정</div>' +
     '<div class="muted">날짜를 고르고 시각을 넣으면 공수가 바로 계산됩니다. 미래 날짜는 넣을 수 없습니다.</div>' +
     '<label class="field"><span>날짜</span><input type="date" id="pf_adate" max="' + todayKey() + '" value="' + todayKey() + '"></label>' +
+    '<label class="field"><span>근무 유형</span><select id="pf_type">' +
+    '<option value="">일반</option>' +
+    '<option value="support"' + (ta && ta.type === 'support' ? ' selected' : '') + '>지원 (07:00~17:00 · 1공수)</option>' +
+    '<option value="shop"' + (ta && ta.type === 'shop' ? ' selected' : '') + '>외부샵장 (07:00~17:00 · 1공수)</option>' +
+    '</select></label>' +
     '<div class="grid2">' +
     '<label class="field"><span>출근 시각</span><input type="time" id="pf_tin" value="' + (ta && ta.in ? ta.in : '') + '"></label>' +
     '<label class="field"><span>퇴근 시각</span><input type="time" id="pf_tout" value="' + (ta && ta.out ? ta.out : '') + '"></label>' +
@@ -2539,10 +2585,12 @@ function openPerson(id) {
     '<button class="chip" data-act="pfPreset" data-in="07:00" data-out="17:00">1공수 07:00~17:00</button>' +
     '<button class="chip" data-act="pfPreset" data-in="07:00" data-out="19:00">1.5공수 07:00~19:00</button>' +
     '<button class="chip" data-act="pfPreset" data-in="07:00" data-out="11:00">조퇴 07:00~11:00</button>' +
+    '<button class="chip" data-act="pfPreset" data-in="07:00" data-out="17:00" data-type="support">지원</button>' +
+    '<button class="chip" data-act="pfPreset" data-in="07:00" data-out="17:00" data-type="shop">외부샵장</button>' +
     '</div>' +
     '<div class="att-now" id="pf_prev">예상 공수 <b>' + fmtGs(gongsuOf(ta)) + '공수</b>' + (taEdited ? ' <span class="ed-mark">(수정됨)</span>' : '') + '</div>' +
     '<button class="btn btn-line sm block" style="margin-top:9px" data-act="saveAttTimes" data-id="' + p.id + '">근태 저장 / 수정</button>' +
-    '<div class="hint">저장하면 <b>전체 현황 · 한달 공수표</b>에 바로 다시 계산됩니다. 출근·퇴근을 모두 비우면 그 날짜 기록을 지웁니다.</div>' +
+    '<div class="hint">지원 · 외부샵장을 고르면 <b>07:00~17:00(1공수)</b>로 넣고, 시간을 바꿔 공수를 고칠 수 있습니다. 저장하면 <b>전체 현황 · 한달 공수표</b>에 바로 다시 계산됩니다. 출근·퇴근을 모두 비우면 그 날짜 기록을 지웁니다.</div>' +
     '</div>';
   var teamOpts = '<option value="">미배정</option>' + state.teams.map(function (t) {
     return '<option value="' + t.id + '"' + (p.teamId === t.id ? ' selected' : '') + '>' + esc(t.name) + '</option>';
@@ -2626,7 +2674,30 @@ function openPerson(id) {
       '<div class="kv"><span>퇴사일</span><b>' + (p.resign ? longDate(p.resign.date) : '-') + '</b></div>' +
       '<div class="kv"><span>사유</span><b>' + (p.resign ? esc(p.resign.reason) : '-') + '</b></div>' +
       '<button class="btn btn-line sm block" style="margin-top:10px" data-act="restore" data-id="' + p.id + '">복직 처리' + (isAdminView() ? ' (평균단가 · 조 편성에 다시 포함)' : ' (조 편성에 다시 포함)') + '</button>' +
-      '</div>' : '');
+      '</div>' :
+      (isAdminView() ?
+        '<div class="sect" id="adminResignSec">' +
+        '<div class="sect-t" style="color:#B42318">퇴사 처리 (관리자)</div>' +
+        '<div class="muted">관리자가 바로 퇴사 처리합니다. 기술인이 직접 <b>퇴사 신청</b>하는 것과 같은 규칙으로, <b>사직서 작성 · TBM카드 반납</b>을 모두 체크해야 저장됩니다.</div>' +
+        '<div class="resign-checks">' +
+        '<label class="chk"><input type="checkbox" id="rf_paper"><span>사직서 작성 여부</span></label>' +
+        '<label class="chk"><input type="checkbox" id="rf_tbm"><span>TBM카드 반납 여부</span></label>' +
+        '</div>' +
+        '<div class="grid2" style="margin-top:4px">' +
+        '<label class="field"><span>퇴사일자</span><input type="date" id="rf_date" value="' + todayKey() + '"></label>' +
+        '<label class="field"><span>퇴사사유</span><select id="rf_reason">' +
+        '<option value="개인사유(직접입력)">개인사유(직접입력)</option>' +
+        '<option value="부상(다쳐서)">부상(다쳐서)</option>' +
+        '<option value="타현장 이동">타현장 이동</option>' +
+        '<option value="계약만료">계약만료</option>' +
+        '</select></label>' +
+        '</div>' +
+        '<label class="field" id="rfEtcWrap"><span>개인사유 내용</span><input id="rf_etc" placeholder="예) 가족 간호"></label>' +
+        '<div class="banner">퇴사 처리하면 <b>출근 대상 · 조 편성 · 평균단가 계산에서 빠지고</b> 퇴사자 보관함으로 옮겨집니다. 잘못 놀렀다면 이 화면에서 <b>복직 처리</b>할 수 있습니다.</div>' +
+        (me() && me().id === p.id
+          ? '<div class="hint">본인 계정은 여기서 퇴사 처리할 수 없습니다. 본인 퇴사는 <b>기술인 화면 → 퇴사 신청</b>으로 해 주세요.</div>'
+          : '<button class="btn btn-danger sm block" style="margin-top:10px" data-act="adminResignAsk" data-id="' + p.id + '">퇴사 처리</button>') +
+        '</div>' : ''));
 
   var footer = '<button class="btn btn-ghost" data-act="closeSheet">닫기</button>' +
     (p.status === 'resigned' ? '' : '<button class="btn btn-primary" data-act="savePerson" data-id="' + p.id + '">저장</button>');

@@ -136,7 +136,8 @@ function openMoveMember(id) {
 }
 
 function openAddMembers(teamId) {
-  var mem = activePeople().filter(function (p) { return p.teamId !== teamId; });
+  /* 이동할 인원 목록 — 팀 이름 가나다 → 이름 가나다 (2026-12-01) */
+  var mem = activePeople().filter(function (p) { return p.teamId !== teamId; }).slice().sort(pickSort);
   var t = teamById(teamId);
   var body = '<div class="hint" style="margin:0 0 6px">' + esc(t ? t.name : '') + '으로 옮길 인원을 선택하세요. (여러 명 선택 가능)</div>' +
     (mem.map(function (m) {
@@ -164,6 +165,17 @@ function openChangeLeader(teamId) {
         '<span class="p-right">' + (isCur ? '<span class="badge b-ok">현재 반장</span>' : '<span class="badge b-res">지정</span>') + '</span></div>';
     }).join('') || '<div class="empty">인원이 없습니다.</div>');
   openSheet('반장 지정 / 변경', body, '<button class="btn btn-ghost" data-act="closeSheet">닫기</button>');
+}
+
+function openRenameTeam(teamId) {
+  var t = teamById(teamId);
+  if (!t) { toast('조를 찾지 못했어요 · 새로고침 후 다시 시도해 주세요.'); return; }
+  var n = teamMembers(t.id).length;
+  var body = '<label class="field"><span>조 이름</span><input id="tr_name" value="' + esc(t.name) + '" placeholder="예) 배관 3조"></label>' +
+    '<div class="hint">이름을 바꿔도 <b>조원 ' + n + '명</b>과 출근 · 근태 · 공수 기록은 그대로 남습니다.</div>';
+  openSheet('조 이름 변경', body,
+    '<button class="btn btn-ghost" data-act="closeSheet">취소</button>' +
+    '<button class="btn btn-primary" data-act="renameTeamDo" data-team="' + t.id + '">저장</button>');
 }
 
 function openNewTeam() {
@@ -633,6 +645,10 @@ function pfAttPreview() {
   var iv = $('#pf_tin') ? $('#pf_tin').value : '';
   var ov = $('#pf_tout') ? $('#pf_tout').value : '';
   var parts = [];
+  var tpv = $('#pf_type') ? $('#pf_type').value : '';
+  if (tpv === 'support' || tpv === 'shop') {
+    parts.push(workTypeBadge(tpv) + ' <b>' + workTypeLabel(tpv) + '</b> 근무로 저장됩니다 <span class="muted">(기본 1공수 · 시간은 여기서 고칠 수 있음)</span>');
+  }
   if (iv) {
     parts.push('예상 공수 <b>' + fmtGs(ov ? calcGongsu(iv, ov) : 1) + '공수</b>' +
       (iv !== '07:00' || ov !== '17:00' ? ' <span class="muted">(' + iv + ' ~ ' + (ov || '미퇴근') + ')</span>' : ''));
@@ -700,13 +716,14 @@ function bulkApplyNow() {
     return {
       worker_id: id, work_date: date,
       check_in: toIso(date, b.in), check_out: toIso(date, b.out),
-      in_edited: false, out_edited: false, gongsu: gs
+      in_edited: false, out_edited: false, gongsu: gs,
+      work_type: (b.type === 'support' || b.type === 'shop') ? b.type : null
     };
   });
   ids.forEach(function (id) {
     var p = personById(id);
     p.attendance = p.attendance || {};
-    p.attendance[date] = { in: b.in, out: b.out, inEdited: false, outEdited: false };
+    p.attendance[date] = { in: b.in, out: b.out, inEdited: false, outEdited: false, type: b.type || '' };
   });
   bulkSel = {};
   bulkPending = null;
@@ -799,10 +816,11 @@ function mgPreview() {
 }
 
 /* ---------------- 출퇴근 시간 반영 (공통) ---------------- */
-function applyAttTime(p, inVal, outVal, dateOpt) {
+function applyAttTime(p, inVal, outVal, dateOpt, typeOpt) {
   var k = dateOpt || todayKey();
-  if (!p.attendance[k]) { p.attendance[k] = { in: '', out: '', inEdited: false, outEdited: false }; }
+  if (!p.attendance[k]) { p.attendance[k] = { in: '', out: '', inEdited: false, outEdited: false, type: '' }; }
   var a = p.attendance[k];
+  if (typeOpt !== undefined) { a.type = (typeOpt === 'support' || typeOpt === 'shop') ? typeOpt : ''; }   /* 일반/지원/외부샵장 */
   var nIn = String(inVal || '').slice(0, 5);
   var nOut = String(outVal || '').slice(0, 5);
   if (!nIn && nOut) { return '출근 시각을 먼저 입력해 주세요.'; }
@@ -860,21 +878,53 @@ function afterLeaveDecision() {
   render();
   if (rest.length) { openLeaveAlarmSheet(rest); } else { openLeaveManageSheet(); }
 }
-/* 휴무 대리 등록 시트 */
+/* 근태·휴무 대리 등록 시트 (2026-12-01 · 지원·외부샵장 추가)
+   · 인원 목록은 `팀명 / 이름` · 팀 이름 가나다 → 이름 가나다로 정렬한다. */
+function proxyKindSync() {
+  var kind = $('#lp_kind') ? $('#lp_kind').value : 'leave';
+  var box = $('#lp_times');
+  var hint = $('#lp_hint');
+  if (box) { box.classList.toggle('hide', kind === 'leave'); }
+  var def = kind === 'early' ? { in: '07:00', out: '11:00' } : (WORK_TIME_DEFAULT[kind] || null);
+  if (def) {
+    if ($('#lp_start')) { $('#lp_start').value = def.in; }
+    if ($('#lp_end')) { $('#lp_end').value = def.out; }
+  }
+  if (!hint) { return; }
+  if (kind === 'leave') {
+    hint.innerHTML = '등록하면 그 날 근태 기록이 지워지고 <b>0공수(휴무)</b>로 바뀝니다.';
+  } else if (kind === 'early') {
+    hint.innerHTML = '신청한 시간만 근무한 것으로 근태를 바꾸고 <b>조퇴 승인</b>으로 저장합니다.';
+  } else {
+    hint.innerHTML = '그 날 근태를 <b>' + workTypeLabel(kind) + '(07:00~17:00 · 1공수)</b>로 저장합니다. 시간은 나중에 <b>인원 상세 → 근태 저장/수정</b>에서 고칠 수 있습니다.';
+  }
+}
+
 function openLeaveProxySheet() {
-  var ps = activePeople().slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ko'); });
+  var ps = activePeople().slice().sort(pickSort);
   if (!ps.length) { toast('등록된 인원이 없습니다.'); return; }
   var opts = ps.map(function (p) {
-    return '<option value="' + p.id + '">' + esc(p.name) + ' · ' + esc(teamLabel(p.teamId)) + '</option>';
+    return '<option value="' + p.id + '">' + esc(pickLabel(p)) + '</option>';
   }).join('');
-  var body = '<div class="muted" style="margin:-4px 0 8px">전화·카톡으로 받은 휴무를 관리자가 대신 등록합니다. <b>바로 승인</b> 상태로 저장됩니다.</div>' +
-    '<label class="field"><span>인원</span><select id="lp_worker">' + opts + '</select></label>' +
-    '<label class="field"><span>휴무 날짜</span><input type="date" id="lp_date" min="' + todayKey() + '" value="' + todayKey() + '"></label>' +
+  var body = '<div class="muted" style="margin:-4px 0 8px">전화·카톡으로 받은 휴무·조퇴·지원을 관리자가 대신 등록합니다. <b>바로 승인</b> 상태로 저장됩니다.</div>' +
+    '<label class="field"><span>종류</span><select id="lp_kind">' +
+    '<option value="leave">휴무 (0공수)</option>' +
+    '<option value="early">조퇴 (신청 시간만 근무)</option>' +
+    '<option value="support">지원 (07:00~17:00 · 1공수)</option>' +
+    '<option value="shop">외부샵장 (07:00~17:00 · 1공수)</option>' +
+    '</select></label>' +
+    '<label class="field"><span>인원 <span class="muted" style="font-weight:700">(팀 / 이름 · 가나다순)</span></span><select id="lp_worker">' + opts + '</select></label>' +
+    '<label class="field"><span>날짜</span><input type="date" id="lp_date" min="' + todayKey() + '" value="' + todayKey() + '"></label>' +
+    '<div class="grid2 hide" id="lp_times">' +
+    '<label class="field"><span>시작 시간</span><input type="time" id="lp_start" value="07:00"></label>' +
+    '<label class="field"><span>종료 시간</span><input type="time" id="lp_end" value="11:00"></label>' +
+    '</div>' +
     '<label class="field"><span>사유</span><input id="lp_reason" placeholder="예) 병원 진료"></label>' +
-    '<div class="hint">등록하면 그 날 근태 기록이 지워지고 <b>0공수(휴무)</b>로 바뀝니다.</div>';
-  openSheet('휴무 대리 등록', body,
+    '<div class="hint" id="lp_hint">등록하면 그 날 근태 기록이 지워지고 <b>0공수(휴무)</b>로 바뀝니다.</div>';
+  openSheet('근태·휴무 대리 등록', body,
     '<button class="btn btn-ghost" data-act="leaveManage">돌아가기</button>' +
     '<button class="btn btn-primary" data-act="leaveProxySave">등록 · 승인</button>');
+  proxyKindSync();
 }
 
 /* =========================================================
@@ -1494,12 +1544,72 @@ var ACTIONS = {
   leaveProxySave: function () {
     var who = me();
     if (!who || !canManage()) { toast('관리자·팀장만 등록할 수 있습니다.'); return; }
+    var kind = $('#lp_kind') ? $('#lp_kind').value : 'leave';
     var w = personById($('#lp_worker') ? $('#lp_worker').value : '');
     var d = $('#lp_date') ? $('#lp_date').value : '';
-    var r = ($('#lp_reason') ? $('#lp_reason').value : '').trim() || '관리자 대리 등록';
-    if (!w) { toast('휴무 처리할 인원을 골라 주세요.'); return; }
-    if (!d) { toast('휴무 날짜를 선택해 주세요.'); return; }
+    var r = ($('#lp_reason') ? $('#lp_reason').value : '').trim();
+    if (!w) { toast('등록할 인원을 골라 주세요.'); return; }
+    if (!d) { toast('날짜를 선택해 주세요.'); return; }
     if (d < todayKey()) { toast('지난 날짜는 대리 등록할 수 없어요.'); return; }
+    if (!r) {
+      r = kind === 'leave' ? '관리자 대리 등록'
+        : kind === 'early' ? '관리자 대리 등록(조퇴)'
+          : (kind === 'support' ? '지원' : '외부샵장');
+    }
+
+    /* ---- ① 지원 · 외부샵장 : 근태(attendance)에만 저장 · 기본 1공수(07:00~17:00) ----
+       휴무(leaves · 0공수)·조퇴와 섞이지 않게 쓰지 않고, 공수표·오늘 현황은 근태 그대로 계산된다. */
+    if (kind === 'support' || kind === 'shop') {
+      if (leaveOn(w, d)) {
+        toast('<b>' + esc(w.name) + '</b> 님 ' + longDate(d) + '에 <b>휴무</b>가 있어요.<br>휴무를 먼저 취소한 뒤 등록해 주세요.');
+        return;
+      }
+      var def = WORK_TIME_DEFAULT[kind];
+      var iv0 = $('#lp_start') ? $('#lp_start').value : def.in;
+      var ov0 = $('#lp_end') ? $('#lp_end').value : def.out;
+      if (!iv0 || !ov0) { toast('시작·종료 시간을 넣어 주세요.'); return; }
+      if (minFromHM(ov0) <= minFromHM(iv0)) { toast('종료 시간이 시작 시간보다 빠릅니다.<br>다시 확인해 주세요.'); return; }
+      var hadAtt = !!(w.attendance && w.attendance[d]);
+      w.attendance = w.attendance || {};
+      w.attendance[d] = { in: iv0, out: ov0, inEdited: false, outEdited: false, type: kind };
+      saveAttendance(w, d, workTypeLabel(kind) + ' 대리 등록');
+      closeSheet();
+      render();
+      openLeaveManageSheet();
+      toast('<b>' + esc(w.name) + '</b> 님 ' + longDate(d) + ' <b>' + workTypeLabel(kind) + '</b> 등록 · ' + iv0 + ' ~ ' + ov0 +
+        ' · <b>' + fmtGs(calcGongsu(iv0, ov0)) + '공수</b>' + (hadAtt ? '<br>그 날 기존 근태는 이 내용으로 바뀌었습니다' : ''));
+      setTimeout(function () { refresh(true); }, 700);
+      return;
+    }
+
+    /* ---- ② 조퇴 : early_leaves 에 바로 승인으로 넣고 그 날 근태를 시작~종료로 ---- */
+    if (kind === 'early') {
+      if (leaveOn(w, d)) { toast('<b>' + esc(w.name) + '</b> 님 ' + longDate(d) + '에 <b>휴무</b>가 있어요.<br>휴무를 먼저 취소한 뒤 등록해 주세요.'); return; }
+      if (earlyLeaveOn(w, d)) { toast('<b>' + esc(w.name) + '</b> 님 ' + longDate(d) + '에 <b>조퇴 신청</b>이 이미 있어요.<br>내역에서 취소한 뒤 다시 등록해 주세요.'); return; }
+      var iv = $('#lp_start') ? $('#lp_start').value : '';
+      var ov = $('#lp_end') ? $('#lp_end').value : '';
+      if (!iv || !ov) { toast('시작·종료 시간을 넣어 주세요.'); return; }
+      if (minFromHM(ov) <= minFromHM(iv)) { toast('종료 시간이 시작 시간보다 빠릅니다.<br>다시 확인해 주세요.'); return; }
+      var at0 = new Date().toISOString();
+      var e = {
+        id: uuid(), date: d, start: iv, end: ov, gongsu: calcGongsu(iv, ov),
+        reason: r, reportTo: '관리자', status: 'approved', at: nowHM(),
+        decidedAt: at0, decidedBy: who.id, ackAt: at0, ackBy: who.id
+      };
+      w.earlyLeaves = w.earlyLeaves || [];
+      w.earlyLeaves.push(e);
+      applyEarlyLeaveAttendance(w, e);
+      closeSheet();
+      render();
+      openLeaveManageSheet();
+      insertEarlyLeave(w, e, '조퇴 대리 등록');
+      toast('<b>' + esc(w.name) + '</b> 님 ' + longDate(d) + ' 조퇴 <b>대리 등록 · 승인</b> · ' +
+        iv + ' ~ ' + ov + ' · <b>' + fmtGs(e.gongsu) + '공수</b>');
+      setTimeout(function () { refresh(true); }, 700);
+      return;
+    }
+
+    /* ---- ③ 휴무 : 0공수 (leaves 에 바로 승인으로 · 그 날 근태 삭제) ---- */
     var at = new Date().toISOString();
     var ex = leaveAnyOn(w, d);
     if (ex) {
@@ -1794,13 +1904,18 @@ var ACTIONS = {
       return;
     }
 
-    var inHM = '', outHM = '', label = '';
+    var inHM = '', outHM = '', label = '', wtType = '';
     if (val === 'custom') {
       inHM = $('#bulk_in') ? $('#bulk_in').value : '';
       outHM = $('#bulk_out') ? $('#bulk_out').value : '';
       if (!inHM || !outHM) { toast('시작·종료 시간을 넣어 주세요.'); return; }
       if (minFromHM(outHM) <= minFromHM(inHM)) { toast('종료 시간이 시작 시간보다 빠릅니다.<br>다시 확인해 주세요.'); return; }
       label = fmtGs(calcGongsu(inHM, outHM)) + '공수(' + inHM + '~' + outHM + ')';
+    } else if (val === 'support' || val === 'shop') {
+      /* 지원 · 외부샵장 — 공수는 기본 1공수(07:00~17:00) · 유형만 저장한다 */
+      wtType = val;
+      inHM = WORK_TIME_DEFAULT[val].in; outHM = WORK_TIME_DEFAULT[val].out;
+      label = workTypeLabel(val) + ' (' + inHM + '~' + outHM + ' · ' + fmtGs(calcGongsu(inHM, outHM)) + '공수)';
     } else {
       var mm = /^p:(\d{2}:\d{2})\|(\d{2}:\d{2})$/.exec(val);
       if (!mm) { toast('적용할 시간을 골라 주세요.'); return; }
@@ -1815,7 +1930,7 @@ var ACTIONS = {
       var a = personById(id).attendance[date];
       return !!(a && (a.in || a.out));
     });
-    bulkPending = { kind: 'att', ids: useIds, date: date, in: inHM, out: outHM, label: label };
+    bulkPending = { kind: 'att', ids: useIds, date: date, in: inHM, out: outHM, label: label, type: wtType };
     if (ow.length || leaveIds.length) {
       var msg2 = '<b>' + useIds.length + '명</b>에게 ' + longDate(date) + ' <b>' + label + '</b>을 적용합니다.';
       if (ow.length) { msg2 += '<br>이미 기록이 있는 <b>' + ow.length + '명</b>은 덮어씁니다.'; }
@@ -2007,6 +2122,54 @@ var ACTIONS = {
     render();
     toast(p.name + ' 님을 복직 처리했어요' + (isAdminView() ? ' · 평균단가에 다시 포함됩니다' : ''));
   },
+  /* ----- 관리자 : 인원 상세에서 바로 퇴사 처리 (2026-12-01 추가) · 기술인 퇴사 신청과 같은 규칙 ----- */
+  adminResignAsk: function (el) {
+    if (!isAdminView()) { toast('관리자만 퇴사 처리할 수 있습니다.'); return; }
+    var p = personById(el.getAttribute('data-id'));
+    if (!p || p.status === 'resigned') { return; }
+    if (me() && me().id === p.id) { toast('본인 계정은 여기서 퇴사 처리할 수 없습니다.<br>기술인 화면의 <b>퇴사 신청</b>을 써 주세요.'); return; }
+    var paper = $('#rf_paper');
+    var tbm = $('#rf_tbm');
+    if (!paper || !tbm || !paper.checked || !tbm.checked) {
+      toast('사직서 작성 및 TBM카드 반납 여부를 모두 체크해야 퇴사 처리가 가능합니다.');
+      return;
+    }
+    var d = $('#rf_date') ? $('#rf_date').value : '';
+    var reason = $('#rf_reason') ? $('#rf_reason').value : '개인사유(직접입력)';
+    var etc = ($('#rf_etc') ? $('#rf_etc').value : '').trim();
+    if (!d) { toast('퇴사일자를 선택해 주세요.'); return; }
+    if (reason === '개인사유(직접입력)' && !etc) { toast('개인사유 내용을 적어 주세요.'); return; }
+    state.ui.adminResign = { id: p.id, date: d, reason: reason, text: reason === '개인사유(직접입력)' ? etc : '' };
+    confirmSheet('퇴사 처리할까요?',
+      '<b>' + esc(p.name) + '</b> 님 · 퇴사일 <b>' + longDate(d) + '</b><br>사유 <b>' + esc(reason) + (etc ? ' · ' + esc(etc) : '') + '</b><br>' +
+      '사직서 작성 <b>확인</b> · TBM카드 반납 <b>확인</b><br><br>' +
+      '처리하면 출근 대상 · 조 편성 · 평균단가 계산에서 빠지고 <b>퇴사자 보관함</b>으로 이동합니다.<br>잘못 눌렀다면 인원 상세에서 <b>복직 처리</b>할 수 있습니다.',
+      '퇴사 처리', 'adminResignDo', '', true);
+  },
+  adminResignDo: function () {
+    var pr = state.ui.adminResign;
+    state.ui.adminResign = null;
+    if (!isAdminView()) { toast('관리자만 퇴사 처리할 수 있습니다.'); return; }
+    if (!pr) { return; }
+    var p = personById(pr.id);
+    if (!p) { closeSheet(); return; }
+    if (p.status === 'resigned') { closeSheet(); return; }
+    p.status = 'resigned';
+    p.resign = { date: pr.date, reason: pr.reason, text: pr.text };
+    /* 퇴사일이 오늘이면 그 날 찍힌 근태만 지운다 (기술인 퇴사 신청과 같은 규칙 · 다른 날 기록은 그대로) */
+    var hadAtt = pr.date === todayKey() && !!(p.attendance && p.attendance[pr.date]);
+    if (hadAtt) { delete p.attendance[pr.date]; }
+    patchWorker(p.id, {
+      status: 'resigned', resign_date: pr.date,
+      resign_reason: pr.reason + (pr.text ? ' · ' + pr.text : '')
+    }, '퇴사 처리');
+    if (hadAtt) { saveAttendance(p, pr.date, '퇴사 근태 삭제'); }
+    closeSheet();
+    render();
+    toast('<b>' + esc(p.name) + '</b> 님을 <b>퇴사 처리</b>했어요 · ' + longDate(pr.date) +
+      '<br>출근 대상 · 조 편성' + (isAdminView() ? ' · 평균단가' : '') + '에서 빠지고 퇴사자 보관함으로 옮겼습니다');
+    setTimeout(function () { refresh(true); }, 900);
+  },
 
   /* ----- 관리자 · 팀·조 ----- */
   newTeam: function () { if (!canManage()) { toast('관리자·팀장만 조를 만들 수 있습니다.'); return; } openNewTeam(); },
@@ -2021,6 +2184,61 @@ var ACTIONS = {
     closeSheet();
     render();
     toast('<b>' + esc(name) + '</b> 조를 만들었어요 · 조원을 배정해 주세요');
+  },
+  /* ----- 조 이름 변경 · 조 삭제 (2026-12-01 추가) ----- */
+  renameTeam: function (el) {
+    if (!canManage()) { toast('관리자·팀장만 조 이름을 바꿀 수 있습니다.'); return; }
+    openRenameTeam(el.getAttribute('data-team'));
+  },
+  renameTeamDo: function (el) {
+    if (!canManage()) { toast('관리자·팀장만 조 이름을 바꿀 수 있습니다.'); return; }
+    var t = teamById(el.getAttribute('data-team'));
+    if (!t) { toast('조를 찾지 못했어요 · 새로고침 후 다시 시도해 주세요.'); return; }
+    var name = (($('#tr_name') ? $('#tr_name').value : '') || '').trim();
+    if (!name) { toast('조 이름을 입력해 주세요.'); return; }
+    if (normTeam(name) === normTeam(t.name)) { closeSheet(); return; }
+    var dup = state.teams.filter(function (x) { return x.id !== t.id && normTeam(x.name) === normTeam(name); })[0];
+    if (dup) { toast('같은 이름의 조가 이미 있어요.'); return; }
+    var old = t.name;
+    t.name = name;
+    renameTeamDb(t.id, name);
+    closeSheet();
+    render();
+    toast('<b>' + esc(old) + '</b> → <b>' + esc(name) + '</b> 로 이름을 바꿨어요 · 조원은 그대로입니다');
+    setTimeout(function () { refresh(true); }, 800);
+  },
+  askDeleteTeam: function (el) {
+    if (!isAdminView()) { toast('관리자는 조를 삭제할 수 있습니다.'); return; }
+    var t = teamById(el.getAttribute('data-team'));
+    if (!t) { toast('조를 찾지 못했어요 · 새로고침 후 다시 시도해 주세요.'); return; }
+    var mem = teamMembers(t.id);
+    var leaders = mem.filter(function (m) { return m.role === 'leader'; });
+    confirmSheet('조를 삭제할까요?',
+      '<b>' + esc(t.name) + '</b> · 조원 <b>' + mem.length + '명</b>' +
+      (leaders.length ? ' (반장 ' + esc(leaders[0].name) + ')' : '') + '<br><br>' +
+      '조원은 <b>삭제되지 않고</b> 미배정으로 바뀝니다.<br>출근 · 근태 · 휴무 · 공수 기록은 그대로 남습니다.',
+      '조 삭제', 'deleteTeamDo', 'data-team="' + t.id + '"', true);
+  },
+  deleteTeamDo: function (el) {
+    if (!isAdminView()) { toast('관리자는 조를 삭제할 수 있습니다.'); return; }
+    var t = teamById(el.getAttribute('data-team'));
+    if (!t) { closeSheet(); return; }
+    var mem = teamMembers(t.id);
+    /* ① 조원 전원을 미배정으로 (workers.team_id = null) — 행은 지우지 않는다 */
+    state.people.filter(function (m) { return m.teamId === t.id; }).forEach(function (m) {
+      var wasLeader = m.role === 'leader';
+      m.teamId = null;
+      if (wasLeader) { m.role = 'worker'; }
+      patchWorker(m.id, wasLeader ? { team_id: null, is_leader: false } : { team_id: null }, '조 삭제 · 미배정');
+    });
+    clearTeamMembersDb(t.id);
+    /* ② teams 행 삭제 */
+    deleteTeamDb(t.id);
+    state.teams = state.teams.filter(function (x) { return x.id !== t.id; });
+    closeSheet();
+    render();
+    toast('<b>' + esc(t.name) + '</b> 조를 삭제했어요<br>조원 ' + mem.length + '명은 <b>미배정</b>으로 바꿨습니다');
+    setTimeout(function () { refresh(true); }, 900);
   },
   moveMember: function (el) { if (!canManage()) { return; } openMoveMember(el.getAttribute('data-id')); },
   setTeam: function (el) {
@@ -2199,6 +2417,8 @@ var ACTIONS = {
   pfPreset: function (el) {
     if ($('#pf_tin')) { $('#pf_tin').value = el.getAttribute('data-in'); }
     if ($('#pf_tout')) { $('#pf_tout').value = el.getAttribute('data-out'); }
+    var tp = el.getAttribute('data-type');
+    if (tp && $('#pf_type')) { $('#pf_type').value = tp; }
     pfAttPreview();
   },
   saveAttTimes: function (el) {
@@ -2210,7 +2430,12 @@ var ACTIONS = {
     if (d > todayKey()) { toast('미래 날짜는 공수를 넣을 수 없습니다.<br>오늘까지만 입력할 수 있어요.'); return; }
     var iv = $('#pf_tin') ? $('#pf_tin').value : '';
     var ov = $('#pf_tout') ? $('#pf_tout').value : '';
-    var err = applyAttTime(p, iv, ov, d);
+    var tpSel = $('#pf_type') ? $('#pf_type').value : '';
+    if ((tpSel === 'support' || tpSel === 'shop') && (!iv || !ov)) {
+      var wtDef = WORK_TIME_DEFAULT[tpSel];
+      iv = iv || wtDef.in; ov = ov || wtDef.out;
+    }
+    var err = applyAttTime(p, iv, ov, d, tpSel);
     if (err) { toast(err + '<br>다시 확인해 주세요.'); return; }
     saveAttendance(p, d, '출퇴근 시간 수정');
     var sb = $('#sheetBody');
@@ -3379,6 +3604,7 @@ function onInput(e) {
     return;
   }
   if (el.id === 'pf_tin' || el.id === 'pf_tout') { pfAttPreview(); }
+  if (el.id === 'pf_type') { pfAttPreview(); }
   if (el.id === 'mg_in' || el.id === 'mg_out') { mgPreview(); }
   if (el.id === 'el_start' || el.id === 'el_end' || el.id === 'el_date') { earlyLeavePreview(); }
 }
@@ -3425,7 +3651,13 @@ function onChange(e) {
     var aa = pp ? (pp.attendance || {})[dd] : null;
     if ($('#pf_tin')) { $('#pf_tin').value = aa && aa.in ? aa.in : ''; }
     if ($('#pf_tout')) { $('#pf_tout').value = aa && aa.out ? aa.out : ''; }
+    if ($('#pf_type')) { $('#pf_type').value = (aa && (aa.type === 'support' || aa.type === 'shop')) ? aa.type : ''; }
     pfAttPreview();
+  }
+  if (el.id === 'lp_kind') { proxyKindSync(); }
+  if (el.id === 'rf_reason') {
+    var rw = $('#rfEtcWrap');
+    if (rw) { rw.classList.toggle('hide', el.value !== '개인사유(직접입력)'); }
   }
   if (el.id === 'resignReason') {
     var wrap = $('#resignEtcWrap');

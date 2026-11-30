@@ -303,7 +303,8 @@ function buildState(d) {
     if (!p) { return; }
     p.attendance[a.work_date] = {
       in: kstHM(a.check_in), out: kstHM(a.check_out),
-      inEdited: !!a.in_edited, outEdited: !!a.out_edited
+      inEdited: !!a.in_edited, outEdited: !!a.out_edited,
+      type: (a.work_type === 'support' || a.work_type === 'shop') ? a.work_type : ''   /* 지원 · 외부샵장 (2026-12-01) */
     };
   });
   (d.leaves || []).forEach(function (l) {
@@ -864,10 +865,28 @@ function isClockedOutToday(p) {
   if (!a || !a.in || !a.out) { return false; }
   return !isFutureOut(a);
 }
+/* ---------- 근무 유형 (attendance.work_type · 2026-12-01) ----------
+   null = 일반 근무 · support = 지원 · shop = 외부샵장
+   지원 · 외부샵장은 그날 근태를 07:00~17:00(1공수)으로 넣고 유형만 표시한다.
+   휴무(leaves · 0공수)와 섞이지 않게 leaves 에는 넣지 않는다. */
+var WORK_TIME_DEFAULT = { support: { in: '07:00', out: '17:00' }, shop: { in: '07:00', out: '17:00' } };
+function workTypeLabel(t) { return t === 'support' ? '지원' : t === 'shop' ? '외부샵장' : ''; }
+function workTypeBadgeCls(t) { return t === 'support' ? 'b-sup' : 'b-shop'; }
+function workTypeBadge(t) {
+  var lb = workTypeLabel(t);
+  return lb ? '<span class="badge ' + workTypeBadgeCls(t) + '">' + lb + '</span>' : '';
+}
+/* 그 사람 그 날짜의 근무 유형 ('' 이면 일반) */
+function attTypeOf(p, k) {
+  var a = (p && p.attendance) ? p.attendance[k || todayKey()] : null;
+  return (a && (a.type === 'support' || a.type === 'shop')) ? a.type : '';
+}
+
 function statusOf(p) {
   if (p.status === 'resigned') { return '퇴사'; }
   if (leaveOn(p, todayKey())) { return '휴무'; }
   var a = todayAtt(p);
+  if (a && a.type) { return workTypeLabel(a.type); }      /* 지원 · 외부샵장 */
   if (a && a.in && isFutureOut(a)) { return '출근'; }
   if (a && a.in && a.out) { return '퇴근'; }
   if (a && a.in) { return '근무중'; }
@@ -875,7 +894,8 @@ function statusOf(p) {
 }
 function statusBadge(p) {
   var s = statusOf(p);
-  var cls = (s === '근무중' || s === '출근') ? 'b-work' : s === '퇴근' ? 'b-out' : s === '휴무' ? 'b-off2' : s === '퇴사' ? 'b-res' : 'b-none';
+  var cls = (s === '근무중' || s === '출근') ? 'b-work' : s === '퇴근' ? 'b-out' : s === '휴무' ? 'b-off2' :
+    s === '퇴사' ? 'b-res' : s === '지원' ? 'b-sup' : s === '외부샵장' ? 'b-shop' : 'b-none';
   return '<span class="badge ' + cls + '">' + s + '</span>';
 }
 function timeText(p) {
@@ -883,12 +903,13 @@ function timeText(p) {
   var lv = leaveOn(p, todayKey());
   if (lv) { return '휴무 · ' + esc(lv.reason); }
   var a = todayAtt(p);
+  var wt = (a && a.type) ? workTypeBadge(a.type) + ' ' : '';
   if (!a || !a.in) { return '출근 기록 없음'; }
-  if (!a.out) { return '<b>' + a.in + '</b>' + edMark(a.inEdited) + ' 출근 · <i>미퇴근</i>'; }
+  if (!a.out) { return wt + '<b>' + a.in + '</b>' + edMark(a.inEdited) + ' 출근 · <i>미퇴근</i>'; }
   if (isFutureOut(a)) {
-    return '<b>' + a.in + '</b>' + edMark(a.inEdited) + ' 출근 · <i>' + a.out + ' 예정</i>' + edMark(a.outEdited);
+    return wt + '<b>' + a.in + '</b>' + edMark(a.inEdited) + ' 출근 · <i>' + a.out + ' 예정</i>' + edMark(a.outEdited);
   }
-  return '<b>' + a.in + '</b>' + edMark(a.inEdited) + ' 출근 · <i>' + a.out + ' 퇴근</i>' + edMark(a.outEdited);
+  return wt + '<b>' + a.in + '</b>' + edMark(a.inEdited) + ' 출근 · <i>' + a.out + ' 퇴근</i>' + edMark(a.outEdited);
 }
 function canAdmin() {
   var p = me();
@@ -1178,7 +1199,8 @@ function saveAttendance(p, dateKey, label) {
       check_in: a.in ? toIso(dateKey, a.in) : null,
       check_out: a.out ? toIso(dateKey, a.out) : null,
       in_edited: !!a.inEdited, out_edited: !!a.outEdited,
-      gongsu: gongsuOf(a)
+      gongsu: gongsuOf(a),
+      work_type: (a.type === 'support' || a.type === 'shop') ? a.type : null
     }
   });
 }
@@ -1573,4 +1595,31 @@ function insertTeam(name) {
   var t = { id: uuid(), name: name, leaderId: null };
   apiWrite({ m: 'POST', path: '/rest/v1/teams', prefer: 'return=minimal', label: '조 만들기', body: { id: t.id, name: name } });
   return t;
+}
+/* 조 이름 변경 · 조 삭제 (2026-12-01) */
+function renameTeamDb(id, name) {
+  return apiWrite({ m: 'PATCH', path: '/rest/v1/teams?id=' + sbEq(id), body: { name: name }, prefer: 'return=minimal', label: '조 이름 변경' });
+}
+function deleteTeamDb(id) {
+  return apiWrite({ m: 'DELETE', path: '/rest/v1/teams?id=' + sbEq(id), prefer: 'return=minimal', label: '조 삭제' });
+}
+/* 조 삭제 시 조원 전원을 한 번에 미배정으로 — 요청 1회 */
+function clearTeamMembersDb(teamId) {
+  return apiWrite({ m: 'PATCH', path: '/rest/v1/workers?team_id=' + sbEq(teamId), body: { team_id: null }, prefer: 'return=minimal', label: '조원 미배정' });
+}
+/* ---------- 인원 선택 목록 정렬 (2026-12-01)
+   팀 이름 가나다 → 이름 가나다 · 팀 미지정은 맨 뒤 (휴무 대리 등록 · 조원 추가 선택) */
+function pickTeamName(p) {
+  var t = (p && p.teamId) ? teamById(p.teamId) : null;
+  return t ? t.name : '';
+}
+function pickSort(a, b) {
+  var ta = pickTeamName(a), tb = pickTeamName(b);
+  if (!ta !== !tb) { return ta ? -1 : 1; }
+  var c = ta.localeCompare(tb, 'ko');
+  if (c) { return c; }
+  return String(a.name).localeCompare(String(b.name), 'ko');
+}
+function pickLabel(p) {
+  return teamLabel(p && p.teamId) + ' / ' + ((p && p.name) || '');
 }
