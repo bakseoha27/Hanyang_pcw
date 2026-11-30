@@ -336,6 +336,43 @@
 
     </section>
 
+    <!-- 4-1. 용접사 추가서류 — 직종이 용접사(용접공)일 때만 보입니다 (2026-12-01) -->
+    <section class="card hide" id="welderSection">
+      <h2><span class="step">＋</span> 용접사 추가서류</h2>
+      <p class="hint">직종이 <b>용접사(용접공)</b>이면 아래 세 가지를 함께 주셔야 합니다.<br>파일은 <b>zip·PDF·사진·한글·엑셀 등 어떤 파일이든</b> 그대로 올리시면 됩니다.</p>
+
+      <div class="field">
+        <label>용접이관서류<span class="opt">여러 개 · 어떤 파일이든</span></label>
+        <div class="hlist" id="transferList"></div>
+        <input type="file" id="transferInput" multiple hidden>
+        <button type="button" class="btn ghost sm addh" id="transferAdd">+ 용접이관서류 올리기</button>
+        <p class="sub">압축(zip)·PDF·사진·한글·엑셀 무엇이든 됩니다. 여러 개면 한 번에 골라 주세요.</p>
+      </div>
+
+      <div class="field">
+        <label>자격득실확인서<span class="opt">PDF · 사진 · 그 밖의 파일</span></label>
+        <div class="file" data-file="insurance">
+          <div class="thumb hide" data-thumb></div>
+          <div class="meta"><b>자격득실확인서</b><small data-name>파일 선택</small></div>
+          <button type="button" class="pick" data-pick>선택</button>
+          <input type="file">
+        </div>
+        <p class="sub" id="insuranceHint">건강보험 자격득실확인서(PDF 또는 사진)를 올려 주세요.</p>
+      </div>
+
+      <div class="grid2">
+        <div class="field">
+          <label for="portal_id">상생포탈 ID</label>
+          <input type="text" id="portal_id" autocomplete="off" placeholder="아이디" maxlength="60">
+        </div>
+        <div class="field">
+          <label for="portal_pw">상생포탈 PW</label>
+          <input type="password" id="portal_pw" autocomplete="new-password" placeholder="비밀번호" maxlength="60">
+        </div>
+      </div>
+      <p class="sub" style="margin-top:-4px">업체 변경(상생협력포탈) 등록에만 쓰이며, 관리자만 볼 수 있습니다.</p>
+    </section>
+
     <!-- 5. 동의 -->
     <section class="card">
       <h2><span class="step">5</span> 개인정보 동의</h2>
@@ -516,11 +553,11 @@
 
 <div id="toast"></div>
 
-<script src="js/config.v12.js"></script>
+<script src="js/config.v13.js"></script>
 <script src="js/otp.v14.js"></script>
 <script src="js/guide.js"></script>
 <script src="vendor/pdfjs/pdf.min.js"></script>
 <script src="js/exam.js"></script>
-<script src="js/submit.v17.js"></script>
+<script src="js/submit.v18.js"></script>
 </body>
 </html>
