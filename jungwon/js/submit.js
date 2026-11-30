@@ -90,9 +90,8 @@
   /* ---------------- TBM리더 · TL증 ---------------- */
   function syncDates() {
     var tbm = radio('tbm') === 'Y';
-    var tl = radio('tl') === 'Y';
-    $('#tbmDateBox').classList.toggle('hide', !tbm);
-    $('#tlDateBox').classList.toggle('hide', !tl);
+    var box = $('#tbmDateBox');
+    if (box) { box.classList.toggle('hide', !tbm); }
   }
   function dateOrX(name, sel) {
     if (radio(name) === 'X') { return 'X'; }
@@ -118,14 +117,15 @@
     var pick = row.querySelector('[data-pick]');
     if (pick) { pick.textContent = '변경'; }
     if (thumb) {
-      var icon = thumb.getAttribute('data-icon') || thumb.textContent;
-      thumb.setAttribute('data-icon', icon);
+      // 작은 사진 미리보기만 남기고, 고르기 전에는 보이지 않게 한다
       // 이미 제출한 서류를 불러올 때는 Blob 이 아니라 이름만 있는 객체라 썸네일을 만들지 않는다
       if (file && ALLOWED_IMG.test(file.type) && typeof Blob !== 'undefined' && file instanceof Blob) {
         var u = URL.createObjectURL(file);
         thumb.innerHTML = '<img src="' + u + '" alt="">';
+        thumb.classList.remove('hide');
       } else {
-        thumb.textContent = icon;
+        thumb.innerHTML = '';
+        thumb.classList.add('hide');
       }
     }
   }
@@ -178,13 +178,51 @@
   }
 
   var EDIT_KEYS = { idcard: '신분증', edu: '건설기초이수증' };
-  var PDF_KEYS = { insurance: '건강보험자격득실확인서', career: '건설경력증명서', opinion: '소견서' };
+  var PDF_KEYS = { opinion: '소견서' };
+  var PHOTO_OR_PDF_KEYS = { insurance: '건강보험자격득실확인서', career: '건설경력증명서' };
+
+  /* 자격득실확인서 · 건설경력증명서 — [선택]을 누를 때 안내창을 겁니다 */
+  var DOC_NOTICE = {
+    insurance: {
+      title: '건강보험자격득실확인서',
+      html: '<div class="dnline">정부24에서 <b>출력용</b>으로 발급한 <b>1개월 이내</b> 파일만 됩니다. (<b>열람용은 사용할 수 없습니다</b>)</div>'
+        + '<div class="dnline"><b>PDF 또는 사진</b> 모두 올릴 수 있습니다. 사진은 글자가 선명하게 찍어 주세요.</div>'
+    },
+    career: {
+      title: '건설경력증명서',
+      html: '<div class="dnline">건설근로자공제회 등에서 발급받은 서류를 <b>PDF 또는 선명한 사진</b>으로 올려 주세요.</div>'
+        + '<div class="dnline">사진으로 올리면 관리자가 그대로 확인합니다.</div>'
+    }
+  };
+  var noticeInput = null;
+  function openDocNotice(key, input) {
+    var n = DOC_NOTICE[key];
+    if (!n) { return; }
+    noticeInput = input;
+    var t = $('#dnTitle');
+    var b = $('#dnBody');
+    if (t) { t.textContent = n.title; }
+    if (b) { b.innerHTML = n.html; }
+    openModal('docNoticeModal');
+  }
+  var dnPick = $('#dnPick');
+  if (dnPick) {
+    dnPick.addEventListener('click', function () {
+      closeModal('docNoticeModal');
+      var inp = noticeInput;
+      noticeInput = null;
+      if (inp) { inp.click(); }
+    });
+  }
 
   $$('[data-file]').forEach(function (row) {
     var key = row.getAttribute('data-file');
     var input = row.querySelector('input[type=file]');
     var pick = row.querySelector('[data-pick]');
-    pick.addEventListener('click', function () { input.click(); });
+    pick.addEventListener('click', function () {
+      if (DOC_NOTICE[key]) { openDocNotice(key, input); return; }
+      input.click();
+    });
 
     input.addEventListener('change', async function () {
       var file = input.files && input.files[0];
@@ -217,11 +255,41 @@
 
       if (PDF_KEYS[key]) {
         if (!isPdf(file)) {
-          alert(PDF_KEYS[key] + '는 PDF 파일만 올릴 수 있어요.\n사진·캡처 파일은 접수되지 않습니다.');
+          alert(PDF_KEYS[key] + '는 PDF 파일만 올릴 수 있어요.\n사진으로 올리셔야 하면 담당자에게 문의해 주세요.');
           return;
         }
         if (!checkSize(file)) { return; }
         state.files[key] = { file: file, blob: file, ext: 'pdf', mime: 'application/pdf' };
+        setFileRow(key, file);
+        updateProgress();
+        return;
+      }
+
+      /* 자격득실확인서 · 건설경력증명서 — PDF 또는 사진 */
+      if (PHOTO_OR_PDF_KEYS[key]) {
+        if (!isPdf(file) && !ALLOWED_IMG.test(file.type)) {
+          alert(PHOTO_OR_PDF_KEYS[key] + '는 PDF 또는 사진 파일을 올려 주세요.');
+          return;
+        }
+        if (!checkSize(file)) { return; }
+        if (isPdf(file)) {
+          state.files[key] = { file: file, blob: file, ext: 'pdf', mime: 'application/pdf' };
+          setFileRow(key, file);
+          updateProgress();
+          return;
+        }
+        var pext = extOf(file);
+        if (pext === 'heic' || pext === 'heif') {
+          try {
+            var pjpg = await imageToJpeg(file, 2400, 0.95);
+            state.files[key] = { file: file, blob: pjpg, ext: 'jpg', mime: 'image/jpeg' };
+            setFileRow(key, file);
+            updateProgress();
+          } catch (e) { alert('아이폰 사진(HEIC)을 변환하지 못했어요. 사진첩에서 JPG로 저장한 뒤 올려 주세요.'); }
+          return;
+        }
+        var nExt = (pext === 'jpeg' ? 'jpg' : pext);
+        state.files[key] = { file: file, blob: file, ext: nExt, mime: file.type || 'image/jpeg' };
         setFileRow(key, file);
         updateProgress();
         return;
@@ -904,7 +972,7 @@
       !!val('#shoe_size'), !!radio('shoe_owned'), !!radio('vest_size'), !!val('#blood_type'),
       digitsOnly(val('#emergency_phone')).length >= 10, !!val('#emergency_relation'),
       !!val('#total_career'), !!val('#construction_career'),
-      !!radio('tbm'), !!radio('tl'), !!val('#safety_edu_date'),
+      !!radio('tbm'), !!radio('tl'),
       !!state.files.idcard, !!state.files.edu, !!state.files.photo,
       !!state.files.insurance, !!state.files.career,
       state.health.every(function (h) { return h.state === 'reading' || (h.date && h.type && !expired(h)); }),
@@ -960,8 +1028,7 @@
       total_career: val('#total_career'),
       construction_career: val('#construction_career'),
       tbm_leader: dateOrX('tbm', '#tbm_leader_date'),
-      tl_cert: dateOrX('tl', '#tl_cert_date'),
-      safety_edu_date: val('#safety_edu_date') || null,
+      tl_cert: radio('tl'),
       portal_id: welder ? val('#portal_id') : '',
       portal_pw: welder ? val('#portal_pw') : '',
       files_json: [],
@@ -981,8 +1048,8 @@
       case 'idcard': return '신분증(' + n + ').' + (f.ext || 'jpg');
       case 'edu': return '건설기초이수증(' + n + ').' + (f.ext || 'jpg');
       case 'photo': return n + '_' + b6 + '.jpg';
-      case 'insurance': return '자격득실확인서_' + n + '(' + b6 + ').pdf';
-      case 'career': return '경력증명서_' + n + '(' + b6 + ').pdf';
+      case 'insurance': return '자격득실확인서_' + n + '(' + b6 + ').' + (f.ext || 'pdf');
+      case 'career': return '경력증명서_' + n + '(' + b6 + ').' + (f.ext || 'pdf');
       case 'opinion': return '소견서_' + n + '.pdf';
       case 'prescription': return '처방전 또는 약봉투_' + n + '.' + (f.ext || 'jpg');
       case 'resume': return '이력서_' + n + '.' + (f.ext || 'xlsx');
@@ -1011,14 +1078,12 @@
     else if (!val('#construction_career')) { problems.push(['#construction_career', '건설경력(하이테크)을 적어 주세요. 없으면 “없음”이라고 적어 주세요.']); }
     else if (!radio('tbm')) { problems.push(['#seg-tbm', 'TBM리더 — 없으면 X, 있으면 이수일을 골라 주세요.']); }
     else if (radio('tbm') === 'Y' && !val('#tbm_leader_date')) { problems.push(['#tbm_leader_date', 'TBM리더 이수일을 골라 주세요.']); }
-    else if (!radio('tl')) { problems.push(['#seg-tl', 'TL증 — 없으면 X, 있으면 이수일을 골라 주세요.']); }
-    else if (radio('tl') === 'Y' && !val('#tl_cert_date')) { problems.push(['#tl_cert_date', 'TL증 이수일을 골라 주세요.']); }
-    else if (!val('#safety_edu_date')) { problems.push(['#safety_edu_date', '건설기초이수증 취득일을 골라 주세요.']); }
+    else if (!radio('tl')) { problems.push(['#seg-tl', 'TL증 — 없으면 X, 있으면 O를 골라 주세요.']); }
     else if (!state.files.idcard) { problems.push(['[data-file=idcard]', '신분증 사진을 올려 주세요.']); }
     else if (!state.files.edu) { problems.push(['[data-file=edu]', '건설기초이수증을 올려 주세요.']); }
     else if (!state.files.photo) { problems.push(['[data-file=photo]', '증명사진을 올려 주세요.']); }
-    else if (!state.files.insurance) { problems.push(['[data-file=insurance]', '건강보험자격득실확인서 PDF를 올려 주세요.']); }
-    else if (!state.files.career) { problems.push(['[data-file=career]', '건설경력증명서 PDF를 올려 주세요.']); }
+    else if (!state.files.insurance) { problems.push(['[data-file=insurance]', '건강보험자격득실확인서(PDF 또는 사진)를 올려 주세요.']); }
+    else if (!state.files.career) { problems.push(['[data-file=career]', '건설경력증명서(PDF 또는 사진)를 올려 주세요.']); }
     else if (state.health.some(function (h) { return h.state === 'reading'; })) { problems.push(['#healthList', '검진 PDF를 읽는 중입니다. 잠시 뒤 다시 눌러 주세요.']); }
     else if (state.health.some(function (h) { return !h.date || !h.type; })) { problems.push(['#healthList', '검진일자·종류를 읽지 못한 파일이 있어요. 날짜와 종류를 골라 주세요.']); }
     else if (state.health.some(expired)) { problems.push(['#healthList', '❌ 검진일로부터 1년이 지난 서류는 사용할 수 없습니다. 최근 1년 이내 검진 결과지(PDF)를 올려 주세요.']); }
@@ -1283,7 +1348,6 @@
     setInputValue('#emergency_relation', f.emergency_relation);
     setInputValue('#total_career', f.total_career);
     setInputValue('#construction_career', f.construction_career);
-    setInputValue('#safety_edu_date', f.safety_edu_date);
     setInputValue('#portal_id', f.portal_id);
     setInputValue('#portal_pw', f.portal_pw);
     checkRadio('phone_os', f.phone_os);
@@ -1293,11 +1357,12 @@
     checkRadio('vest_size', f.vest_size);
 
     var tbm = String(f.tbm_leader || '');
-    var tl = String(f.tl_cert || '');
+    const tl = String(f.tl_cert || '');
     if (tbm && tbm !== 'X') { checkRadio('tbm', 'Y'); setInputValue('#tbm_leader_date', tbm); }
     else { checkRadio('tbm', 'X'); }
-    if (tl && tl !== 'X') { checkRadio('tl', 'Y'); setInputValue('#tl_cert_date', tl); }
-    else { checkRadio('tl', 'X'); }
+    // TL증은 O/X — 예전에 날짜로 저장된 값은 '있음'으로 본다
+    if (tl === 'X') { checkRadio('tl', 'X'); }
+    else if (tl) { checkRadio('tl', 'O'); }
 
     // 파일
     (ex.files || []).forEach(function (x) {

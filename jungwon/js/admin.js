@@ -362,7 +362,7 @@
       + fieldRow('조끼', r.vest_size)
       + fieldRow('혈액형', r.blood_type)
       + fieldRow('TBM리더', String(r.tbm_leader || '') === 'X' ? '없음 X' : ymd(r.tbm_leader))
-      + fieldRow('TL증', String(r.tl_cert || '') === 'X' ? '없음 X' : ymd(r.tl_cert))
+      + fieldRow('TL증', String(r.tl_cert || '') === 'X' ? '없음 X' : (r.tl_cert ? '있음 O' : '-'))
       + fieldRow('건설기초이수증', ymd(r.safety_edu_date))
       + '</div></div>';
 
@@ -398,7 +398,7 @@
       + '<div class="field"><label>총 경력</label><input type="text" data-meta="total_career" value="' + esc(r.total_career || '') + '"></div>'
       + '<div class="field"><label>건설경력</label><input type="text" data-meta="construction_career" value="' + esc(r.construction_career || '') + '"></div>'
       + '<div class="field"><label>TBM리더 (X 또는 날짜)</label><input type="text" data-meta="tbm_leader" value="' + esc(r.tbm_leader || '') + '" placeholder="X / 2026-01-01"></div>'
-      + '<div class="field"><label>TL증 (X 또는 날짜)</label><input type="text" data-meta="tl_cert" value="' + esc(r.tl_cert || '') + '" placeholder="X / 2026-01-01"></div>'
+      + '<div class="field"><label>TL증</label>' + selectHtml('data-meta="tl_cert"', ['', 'O', 'X'], String(r.tl_cert || '') === 'X' ? 'X' : (r.tl_cert ? 'O' : '')) + '</div>'
       + '<div class="field"><label>건설기초이수증 취득일</label><input type="date" data-meta="safety_edu_date" value="' + esc(String(r.safety_edu_date || '').slice(0, 10)) + '"></div>'
       + (welder
         ? '<div class="field"><label>포탈 아이디</label><input type="text" data-meta="portal_id" value="' + esc(r.portal_id || '') + '"></div>'
@@ -678,7 +678,7 @@
       inp.type = 'file';
       inp.accept = type === 'resume' || type === 'transfer'
         ? '.xlsx,.xls,image/*,application/pdf'
-        : ((type === 'photo' || type === 'idcard' || type === 'edu' || type === 'prescription' || type === 'sil') ? 'image/*,application/pdf' : 'application/pdf');
+        : ((type === 'photo' || type === 'idcard' || type === 'edu' || type === 'prescription' || type === 'sil' || type === 'insurance' || type === 'career') ? 'image/*,application/pdf' : 'application/pdf');
       inp.addEventListener('change', function () {
         var f = inp.files && inp.files[0];
         if (f) { uploadFor(type, f); }

@@ -21,6 +21,11 @@
   .weldbox{border:2px dashed #F2C94C;border-radius:16px;background:#FFFDF5;padding:14px 13px 6px;margin:12px 0 4px}
   .weldbox h3{margin:0 0 6px;font-size:14px;font-weight:900;color:#8A5A00}
   .hidden-section.hide{display:none}
+  .dnbox{margin:0 0 14px;padding:13px 14px;border-radius:12px;background:#F8FAFC;border:1.5px solid #E4E7EC;color:#344054;font-size:13px;line-height:1.8;}
+  .dnbox b{color:#1D2939;font-weight:900;}
+  .dnbox .dnline{margin:5px 0;}
+  .dnbox .dnline:first-child{margin-top:0}
+  .dnbox .dnline:last-child{margin-bottom:0}
 </style>
 </head>
 <body>
@@ -229,18 +234,10 @@
       <div class="field">
         <label>TL증<span class="req">*</span></label>
         <div class="seg" id="seg-tl">
-          <label><input type="radio" name="tl" value="X"><span>없음 X</span></label>
-          <label><input type="radio" name="tl" value="Y"><span>있음 (이수일 입력)</span></label>
+          <label><input type="radio" name="tl" value="X"><span>없음 (X)</span></label>
+          <label><input type="radio" name="tl" value="O"><span>있음 (O)</span></label>
         </div>
-        <div class="datebox hide" id="tlDateBox">
-          <input type="date" id="tl_cert_date" aria-label="TL증 이수일">
-        </div>
-      </div>
-
-      <div class="field">
-        <label for="safety_edu_date">건설기초이수증 취득일<span class="req">*</span></label>
-        <input type="date" id="safety_edu_date">
-        <p class="sub">기초안전보건교육 이수증에 적힌 취득일을 골라 주세요.</p>
+        <p class="sub">보유 여부만 골라 주세요. 이수일은 적지 않으셔도 됩니다.</p>
       </div>
     </section>
 
@@ -249,12 +246,12 @@
       <h2><span class="step">5</span> 서류 올리기</h2>
       <p class="hint">휴대폰 사진첩이나 카카오톡에서 받은 파일을 그대로 올리시면 됩니다.</p>
 
-      <h3 class="zh">📷 사진 올리기</h3>
+      <h3 class="zh">사진 올리기</h3>
 
       <div class="field">
         <label>신분증 사진<span class="req">*</span></label>
         <div class="file" data-file="idcard">
-          <div class="thumb" data-thumb>🪪</div>
+          <div class="thumb hide" data-thumb></div>
           <div class="meta"><b>신분증</b><small data-name>사진 또는 PDF</small></div>
           <button type="button" class="pick" data-pick>선택</button>
           <input type="file" accept="image/*,application/pdf">
@@ -265,7 +262,7 @@
       <div class="field">
         <label>건설기초이수증<span class="req">*</span></label>
         <div class="file" data-file="edu">
-          <div class="thumb" data-thumb>📜</div>
+          <div class="thumb hide" data-thumb></div>
           <div class="meta"><b>건설기초이수증</b><small data-name>사진 또는 PDF</small></div>
           <button type="button" class="pick" data-pick>선택</button>
           <input type="file" accept="image/*,application/pdf">
@@ -275,35 +272,33 @@
       <div class="field">
         <label>증명사진<span class="req">*</span></label>
         <div class="file" data-file="photo">
-          <div class="thumb" data-thumb>🙂</div>
+          <div class="thumb hide" data-thumb></div>
           <div class="meta"><b>증명사진</b><small data-name>사진 선택</small></div>
           <button type="button" class="pick" data-pick>선택</button>
           <input type="file" accept="image/*">
         </div>
       </div>
 
-      <h3 class="zh">📄 서류 올리기 (PDF)</h3>
+      <h3 class="zh">서류 올리기</h3>
 
       <div class="field">
         <label>건강보험자격득실확인서<span class="req">*</span></label>
         <div class="file" data-file="insurance">
-          <div class="thumb" data-thumb>🏛️</div>
-          <div class="meta"><b>자격득실확인서</b><small data-name>PDF 파일</small></div>
+          <div class="thumb hide" data-thumb></div>
+          <div class="meta"><b>자격득실확인서</b><small data-name>PDF 또는 사진</small></div>
           <button type="button" class="pick" data-pick>선택</button>
-          <input type="file" accept="application/pdf">
+          <input type="file" accept="application/pdf,image/*,.pdf,.jpg,.jpeg,.png,.heic,.webp">
         </div>
-        <div class="note">정부24에서 <b>출력용</b>으로 발급한 <b>1개월 이내</b> PDF만 됩니다. <b>열람용은 사용할 수 없습니다.</b></div>
       </div>
 
       <div class="field">
         <label>건설경력증명서<span class="req">*</span></label>
         <div class="file" data-file="career">
-          <div class="thumb" data-thumb>📄</div>
-          <div class="meta"><b>건설경력증명서</b><small data-name>PDF 파일</small></div>
+          <div class="thumb hide" data-thumb></div>
+          <div class="meta"><b>건설경력증명서</b><small data-name>PDF 또는 사진</small></div>
           <button type="button" class="pick" data-pick>선택</button>
-          <input type="file" accept="application/pdf">
+          <input type="file" accept="application/pdf,image/*,.pdf,.jpg,.jpeg,.png,.heic,.webp">
         </div>
-        <div class="note">건설근로자공제회 등에서 발급받은 <b>PDF 파일만</b> 올릴 수 있습니다. 사진·캡처는 접수되지 않습니다.</div>
       </div>
 
       <div class="field">
@@ -334,7 +329,7 @@
         <div class="field" id="field-opinion">
           <label>소견서<span class="req hide" id="opinionReq">*</span><span class="opt" id="opinionOpt">D2 판정을 받은 경우 필수</span></label>
           <div class="file" data-file="opinion">
-            <div class="thumb" data-thumb>🗒️</div>
+            <div class="thumb hide" data-thumb></div>
             <div class="meta"><b>소견서</b><small data-name>PDF 파일</small></div>
             <button type="button" class="pick" data-pick>선택</button>
             <input type="file" accept="application/pdf">
@@ -344,7 +339,7 @@
         <div class="field" id="field-prescription">
           <label>처방전 또는 약봉투<span class="opt">D2 판정 시 · 없으면 넘어가세요</span></label>
           <div class="file" data-file="prescription">
-            <div class="thumb" data-thumb>💊</div>
+            <div class="thumb hide" data-thumb></div>
             <div class="meta"><b>약봉투</b><small data-name>사진 또는 PDF (선택)</small></div>
             <button type="button" class="pick" data-pick>선택</button>
             <input type="file" accept="image/*,application/pdf">
@@ -370,7 +365,7 @@
       <div class="field" style="margin-top:14px">
         <label>2. 이력서 (엑셀)<span class="req">*</span></label>
         <div class="file" data-file="resume">
-          <div class="thumb" data-thumb>📊</div>
+          <div class="thumb hide" data-thumb></div>
           <div class="meta"><b>이력서</b><small data-name>.xlsx / .xls 파일</small></div>
           <button type="button" class="pick" data-pick>선택</button>
           <input type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
@@ -381,7 +376,7 @@
       <div class="field">
         <label>3. 이관서류<span class="opt">PDF · 사진 · 엑셀</span></label>
         <div class="file" data-file="transfer">
-          <div class="thumb" data-thumb>📦</div>
+          <div class="thumb hide" data-thumb></div>
           <div class="meta"><b>이관서류</b><small data-name>파일 선택</small></div>
           <button type="button" class="pick" data-pick>선택</button>
           <input type="file" accept="image/*,application/pdf,.xlsx,.xls">
@@ -391,7 +386,7 @@
       <div class="field">
         <label>4. SIL No 상생협력포탈 캡쳐본<span class="req">*</span></label>
         <div class="file" data-file="sil">
-          <div class="thumb" data-thumb>🖼️</div>
+          <div class="thumb hide" data-thumb></div>
           <div class="meta"><b>SIL No 캡쳐본</b><small data-name>캡쳐 이미지 또는 PDF</small></div>
           <button type="button" class="pick" data-pick>선택</button>
           <input type="file" accept="image/*,application/pdf">
@@ -560,6 +555,18 @@
         <button type="button" class="btn sm ghost" id="peReset">초기화</button>
       </div>
       <button type="button" class="btn" id="peApply">이대로 적용</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="docNoticeModal">
+  <div class="bg" data-close></div>
+  <div class="sheet">
+    <div class="head"><b id="dnTitle">서류 안내</b><button type="button" data-close>✕</button></div>
+    <div class="body">
+      <div class="dnbox" id="dnBody"></div>
+      <button class="btn" id="dnPick">파일/사진 선택하기</button>
+      <button class="btn ghost sm" data-close style="margin-top:8px">닫기</button>
     </div>
   </div>
 </div>
