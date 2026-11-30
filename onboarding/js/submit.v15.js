@@ -1800,6 +1800,8 @@
           state.busy = false;
           return;
         }
+        // 수정에 쓴 토큰은 서버에서 이미 소모됐다 — 이 탭의 인증 기록도 지워 새로고침하면 인증부터 하게 한다
+        if (window.OB_OTP && window.OB_OTP.forget) { window.OB_OTP.forget(); }
         state.submitted = true;
         showDone(row, files, rd.changes);
         return;

@@ -118,6 +118,11 @@
     if (first) { host.insertBefore(el, first); } else { host.appendChild(el); }
   }
 
+  // 수정을 마쳤으면 이 탭의 인증 기록을 지운다 → 새로고침하면 본인인증 화면부터 (서버 401 왕복 없이)
+  function forgetToken() {
+    try { sessionStorage.removeItem(OTP_KEY); } catch (e) { /* 무시 */ }
+  }
+
   async function loadExisting() {
     if (!S.token || S.loading) { return; }
     S.loading = true;
@@ -526,7 +531,8 @@
     name: function () { return S.name; },
     phone: function () { return S.phone; },
     existing: function () { return S.existing; },
-    phoneTaken: function () { return S.phoneTaken; }
+    phoneTaken: function () { return S.phoneTaken; },
+    forget: forgetToken
   };
 
   restore();
