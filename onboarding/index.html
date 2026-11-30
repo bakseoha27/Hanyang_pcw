@@ -236,12 +236,10 @@
       <h2><span class="step">4</span> 서류 올리기</h2>
       <p class="hint">휴대폰 사진첩이나 카카오톡에서 받은 파일을 그대로 올리시면 됩니다.</p>
 
-      <h3 class="zh">📷 사진 올리기</h3>
-
       <div class="field">
         <label>신분증 사진<span class="req">*</span></label>
         <div class="file" data-file="idcard">
-          <div class="thumb" data-thumb>🪪</div>
+          <div class="thumb hide" data-thumb></div>
           <div class="meta"><b>신분증</b><small data-name>사진 또는 PDF</small></div>
           <button type="button" class="pick" data-pick>선택</button>
           <input type="file" accept="image/*,application/pdf">
@@ -251,7 +249,7 @@
       <div class="field">
         <label>기초안전보건교육 이수증<span class="req">*</span></label>
         <div class="file" data-file="edu">
-          <div class="thumb" data-thumb>📜</div>
+          <div class="thumb hide" data-thumb></div>
           <div class="meta"><b>기초이수증</b><small data-name>사진 또는 PDF</small></div>
           <button type="button" class="pick" data-pick>선택</button>
           <input type="file" accept="image/*,application/pdf">
@@ -261,7 +259,7 @@
       <div class="field">
         <label>통장사본<span class="req">*</span></label>
         <div class="file" data-file="bank">
-          <div class="thumb" data-thumb>🏦</div>
+          <div class="thumb hide" data-thumb></div>
           <div class="meta"><b>통장사본</b><small data-name>사진 또는 PDF</small></div>
           <button type="button" class="pick" data-pick>선택</button>
           <input type="file" accept="image/*,application/pdf">
@@ -271,14 +269,12 @@
       <div class="field">
         <label>증명사진<span class="req">*</span></label>
         <div class="file" data-file="photo">
-          <div class="thumb" data-thumb>🙂</div>
+          <div class="thumb hide" data-thumb></div>
           <div class="meta"><b>증명사진</b><small data-name>사진 선택</small></div>
           <button type="button" class="pick" data-pick>선택</button>
           <input type="file" accept="image/*">
         </div>
       </div>
-
-      <h3 class="zh">📄 서류 올리기</h3>
 
       <div class="field">
         <label>본인 건강검진 결과지<span class="opt">선택 · 여러 개 추가</span></label>
@@ -292,7 +288,7 @@
       <div class="field">
         <label>경력증명서<span class="opt">또는 재직증명서 · 건강보험자격득실확인서</span><span class="req">*</span></label>
         <div class="file" data-file="career">
-          <div class="thumb" data-thumb>📄</div>
+          <div class="thumb hide" data-thumb></div>
           <div class="meta"><b id="careerName">경력증명서</b><small data-name>PDF 파일</small></div>
           <button type="button" class="pick" data-pick>선택</button>
           <input type="file" accept="application/pdf">
@@ -320,7 +316,7 @@
       <div class="field" id="field-opinion">
         <label>소견서<span class="req hide" id="opinionReq">*</span><span class="opt" id="opinionOpt">D2 판정을 받은 경우 필수</span></label>
         <div class="file" data-file="opinion">
-          <div class="thumb" data-thumb>🗒️</div>
+          <div class="thumb hide" data-thumb></div>
           <div class="meta"><b>소견서</b><small data-name>PDF 파일</small></div>
           <button type="button" class="pick" data-pick>선택</button>
           <input type="file" accept="application/pdf">
@@ -330,7 +326,7 @@
       <div class="field" id="field-medicine">
         <label>복용 중인 약봉투 사진<span class="opt">D2 판정 시 · 없으면 넘어가세요</span></label>
         <div class="file" data-file="medicine">
-          <div class="thumb" data-thumb>💊</div>
+          <div class="thumb hide" data-thumb></div>
           <div class="meta"><b>약봉투</b><small data-name>사진 또는 PDF (선택)</small></div>
           <button type="button" class="pick" data-pick>선택</button>
           <input type="file" accept="image/*,application/pdf">
@@ -525,6 +521,6 @@
 <script src="js/guide.js"></script>
 <script src="vendor/pdfjs/pdf.min.js"></script>
 <script src="js/exam.js"></script>
-<script src="js/submit.v16.js"></script>
+<script src="js/submit.v17.js"></script>
 </body>
 </html>
