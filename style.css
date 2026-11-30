@@ -1525,6 +1525,14 @@ a.btn{text-decoration:none;}
   .ct-k{font-size:11px;}
 }
 
+/* 조 카드 버튼 4개(반장 변경·조원 이동·이름 변경·삭제) — 카드 안에서 2줄로 접히게 (2026-12-01) */
+.team-card .btn-row.team-acts{flex-wrap:wrap;gap:7px;}
+.team-card .btn-row.team-acts>.btn{flex:1 1 calc(50% - 4px);min-width:0;max-width:100%;height:34px;padding:0 8px;
+  font-size:12.5px;letter-spacing:-.4px;white-space:nowrap;}
+@media (min-width:900px){
+  #screen.screen-admin .team-card .btn-row.team-acts>.btn{flex:1 1 calc(50% - 4px);min-width:0;max-width:100%;}
+}
+
 /* ---------- 지원 · 외부샵장 (2026-12-01) ---------- */
 .badge.b-sup{background:#EAF2FF;color:#1E4FD8;}
 .badge.b-shop{background:#E6F7F6;color:#0E7C86;}

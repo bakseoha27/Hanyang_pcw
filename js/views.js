@@ -2272,7 +2272,7 @@ function adminTeams() {
       '<div class="chips">' +
       (mem.length ? mem.map(function (m) { return memberChipHTML(m, cf); }).join('') : '<span class="muted">조원이 없습니다</span>') +
       '</div>' +
-      '<div class="btn-row">' +
+      '<div class="btn-row team-acts">' +
       '<button class="btn btn-line sm" data-act="changeLeader" data-team="' + t.id + '">반장 변경</button>' +
       '<button class="btn btn-line sm" data-act="addMembers" data-team="' + t.id + '">조원 이동/추가</button>' +
       '<button class="btn btn-line sm" data-act="renameTeam" data-team="' + t.id + '">조 이름 변경</button>' +
