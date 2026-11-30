@@ -573,35 +573,50 @@
 <script src="../jungwon/js/submit.js"></script>
 
 <script>
-/* E2E 테스트 전용 — 문자 발송 없이 미리 만든 인증 토큰으로 폼을 연다. 테스트 후 삭제한다. */
-(async function () {
-  try {
-    var r = await fetch(CFG.url + CFG.otpFn, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: CFG.anon, Authorization: 'Bearer ' + CFG.anon },
-      body: JSON.stringify({ action: 'verify', phone: '010-1234-5678', code: '123456' })
-    });
-    var d = await r.json();
-    window.__TEST_TOKEN = d.token || '';
-    window.JW_OTP = {
-      isVerified: function () { return !!window.__TEST_TOKEN; },
-      token: function () { return window.__TEST_TOKEN; },
-      name: function () { return d.name || ''; },
-      phone: function () { return d.phone || ''; },
-      existing: function () { return null; },
-      phoneTaken: function () { return false; },
-      forget: function () {}
-    };
+/* E2E 테스트 전용 — 문자 발송 없이 URL 의 tok 으로 폼을 열고 값을 채운다. 테스트 후 이 폴더를 지운다. */
+(function () {
+  var m = /[?&]tok=([^&]+)/.exec(location.search);
+  var tok = m ? decodeURIComponent(m[1]) : '';
+  window.__TEST_TOKEN = tok;
+  window.JW_OTP = {
+    isVerified: function () { return !!window.__TEST_TOKEN; },
+    token: function () { return window.__TEST_TOKEN; },
+    name: function () { return '테스트중원'; },
+    phone: function () { return '01012345678'; },
+    existing: function () { return null; },
+    phoneTaken: function () { return false; },
+    forget: function () {}
+  };
+  function val(sel, v) { var el = document.querySelector(sel); if (el) { el.value = v; el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); } }
+  function pick(name, v) {
+    var els = document.querySelectorAll('input[name="' + name + '"]');
+    for (var i = 0; i < els.length; i++) {
+      if (String(els[i].value) === String(v)) {
+        var lab = els[i].closest('label'); if (lab) { lab.click(); } else { els[i].click(); }
+        return;
+      }
+    }
+  }
+  function check(sel) { var el = document.querySelector(sel); if (el && !el.checked) { el.click(); } }
+  function start() {
     document.getElementById('gateArea').classList.add('hide');
     document.getElementById('formArea').classList.remove('hide');
     document.getElementById('submitbar').classList.remove('hide');
-    document.getElementById('name').value = d.name || '';
-    document.getElementById('phone').value = '010-1234-5678';
     document.getElementById('verifiedBar').classList.remove('hide');
-    document.getElementById('verifiedWho').textContent = d.name || '';
+    document.getElementById('verifiedWho').textContent = '테스트중원';
     document.getElementById('verifiedPhone').textContent = '010-1234-5678';
-    window.__TEST_READY = true;
-  } catch (e) { window.__TEST_ERR = String(e); }
+    val('#name', '테스트중원'); val('#phone', '010-1234-5678');
+    val('#rrn', '9001011234567'); val('#address', '경기도 평택시 테스트로 1');
+    pick('phone_os', '삼성'); pick('job_role', '용접공'); pick('is_welder', 'Y');
+    val('#shoe_size', '270'); pick('shoe_owned', 'O'); pick('vest_size', 'XL');
+    val('#blood_type', 'A(+)형');
+    val('#emergency_phone', '01022223333'); val('#emergency_relation', '배우자');
+    val('#total_career', '5년 0개월'); val('#construction_career', '3년 0개월');
+    pick('tbm', 'X'); pick('tl', 'X'); val('#safety_edu_date', '2024-05-01');
+    val('#portal_id', 'jwtest01'); val('#portal_pw', 'TestPw!2026');
+    check('#agreeAll');
+  }
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', start); } else { start(); }
 })();
 </script>
 
