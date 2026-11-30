@@ -77,10 +77,10 @@ insert into public.onboarding_admins (name, phone) values ('이름', '010-0000-0
 | 파일 | 설명 |
 |---|---|
 | `index.html` · `js/submit.v13.js` | 신규입사자 제출 폼 (모바일 우선) · 사진 편집(여백 자르기·회전·자르기) · **본인인증 후 성명·번호 잠금** · **단가로 직종 자동 분류** · **연락처·계좌번호 `-` 자동** · **혈액형 `A(+)형`** |
-| `js/otp.v12.js` | 첫 화면 휴대폰 본인인증(OTP) · 관리자 바로 로그인 |
+| `js/otp.v14.js` | 첫 화면 휴대폰 본인인증(OTP) · 관리자 바로 로그인(24시간 토큰 저장, v21) |
 | `js/exam.js` · `vendor/pdfjs/` | 건강검진 PDF 자동 인식 (PDF.js 로컬 번들 + cmaps) — 관리자 미리보기·검진 추가에도 사용 |
 | `js/guide.js` · `assets/guide/stepN.jpg` | 카톡에서 검진 PDF 찾는 법 (STEP 1~7) |
-| `admin.html` · `js/admin.v17.js` | 관리자 조회 · 엑셀 취합 · ZIP(사람별/서류 종류별) · 입사취소 파기 · 파일 이름/검진일 수정 · [전체] 다중 필터 · 업체 · 특이사항 · **직종 선택/수정** · **서류 👁️ 보기** · **서류 직접 업로드** · **PC 최적화** · **탭 6개(진행중·취합완료·보류·확정·퇴사·전체)** · **선택 탭 확장 애니메이션** · **[선택한 인원 처리]** · **한양교육/홍채일자** · **상태·단가 바로 수정** · **단가 이력** · **날짜 정렬·날짜 검색** · **홍채 미가입 알림** · **P5 PH1 명단 엑셀** · **엑셀 취합 = 원본 `확정 (2)` 양식 그대로** · **숙소 X 고정 · 인원 수만큼 행 서식 자동** |
+| `admin.html` · `js/admin.v21.js` | 관리자 조회 · 엑셀 취합 · ZIP(사람별/서류 종류별) · 입사취소 파기 · 파일 이름/검진일 수정 · [전체] 다중 필터 · 업체 · 특이사항 · **직종 선택/수정** · **서류 👁️ 보기** · **서류 직접 업로드** · **PC 최적화** · **탭 6개(진행중·취합완료·보류·확정·퇴사·전체)** · **선택 탭 확장 애니메이션** · **[선택한 인원 처리]** · **한양교육/홍채일자** · **상태·단가 바로 수정** · **단가 이력** · **날짜 정렬·날짜 검색** · **홍채 미가입 알림** · **P5 PH1 명단 엑셀** · **엑셀 취합 = 원본 `확정 (2)` 양식 그대로** · **숙소 X 고정 · 인원 수만큼 행 서식 자동** · **24시간 자동 로그인** |
 | `js/config.v12.js` | Supabase URL · anon 키 · 서류 종류 · Edge Function 경로 |
 | `vendor/` | ExcelJS · JSZip · PDF.js (CDN 대신 저장소에 포함 → 오프라인·차단망에서도 동작) |
 
@@ -429,10 +429,11 @@ python3 projects/onboarding-portal/deploy_fn.py onboarding-otp \
   projects/onboarding-portal/edge-functions/onboarding-otp/index.ts
 ```
 
-`onboarding-admin` 액션 목록(v10): `list`(`unregistered_iris` 포함) · `sign`(`inline`) · `sign_upload` · `delete_cancel` ·
-`set_status`(`submitted`/`hired`/`hold`/`resigned`) · `update_meta`(직종·한양교육일자·홍채일자·근로자번호·리더팀장·자격, 단가 이력 자동) ·
+`onboarding-admin` 액션 목록(v21): `login`(토큰만) · `list`(`unregistered_iris` 포함) · `sign`(`inline`) · `sign_upload` · `delete_cancel` ·
+`set_status`(`submitted`/`hired`/`hold`/`resigned`) · `update_meta`(직종·한양교육일자·홍채일자·근로자번호·자격, 단가 이력 자동) ·
 `create_manual`(직종·홍채일자 포함) · `archive` / `unarchive` · `update_files`(교체된 옛 파일 정리) ·
-`list_vendors` · `add_vendor` · `add_note` · `del_note`.
+`list_vendors` · `add_vendor` · `add_note` · `del_note` · `zip_ticket`.
+인증은 **이름·전화번호·관리자 암호**(옛 방식) 또는 **24시간 토큰 `admin_token`**(v21) 둘 다 받습니다.
 
 DB·스토리지·함수 정의는 `projects/onboarding-portal/supabase-onboarding.sql` 과
 `projects/onboarding-portal/edge-functions/onboarding-admin/index.ts` 입니다.
@@ -479,6 +480,29 @@ DB·스토리지·함수 정의는 `projects/onboarding-portal/supabase-onboardi
   입사취소(`cancelled`)된 행은 불러오지 않습니다(새로 제출).
 - DB·함수 정의: `supabase-onboarding-edit.sql`(edit_history 컬럼 · `onboarding_lookup_submission()` · 중복 방지 트리거),
   `edge-functions/onboarding-otp/index.ts`. 테스트: `tests/test_v19_edit.py`(수정 흐름) · `tests/test_v19_new.py`(새 제출 회귀).
+
+## 관리자 24시간 자동 로그인 (2026-11-30 v21)
+
+관리자 페이지를 다시 열어도 **24시간 동안 암호를 다시 묻지 않습니다.**
+
+- **암호 원문은 브라우저에 남기지 않습니다.** 이름·전화번호·암호로 한 번 들어가면 `onboarding-admin` 이
+  **HMAC 서명된 24시간 토큰**(`admin_token`)을 주고, 관리자 페이지는 그것만 `localStorage`
+  (`ob_admin_session_v2`)에 둡니다 — `{ token, exp, name, phone }`. 그 뒤 모든 요청은 이 토큰만 보냅니다.
+  예전 `sessionStorage` 의 `ob_admin_auth_v1`(암호 원문)은 페이지를 열자마자 지웁니다.
+- **서명 키 = `SERVICE_ROLE_KEY` + 현재 관리자 암호의 sha256** — 관리자 암호를 바꾸면
+  (`app_secrets.admin_passcode`) 키가 바뀌어 **예전 토큰이 자동으로 무효**가 됩니다.
+  토큰을 볼 때마다 `onboarding_admins` 명단도 다시 확인하므로 **명단에서 빼면 바로 차단**됩니다.
+- **화면**: 열면 저장된 토큰으로 목록을 바로 불러옵니다(로그인 화면에 '자동 로그인 확인 중…').
+  토큰이 24시간을 넘겼거나 위조·거절(401/403)이면 저장소를 비우고 로그인 화면으로 돌아갑니다.
+  머리글 **[로그아웃]** 은 저장소를 비우고 로그인 화면으로 갑니다. 이름에 마우스를 올리면 만료 시각이 보입니다.
+- **신규자 페이지**(`index.html`)의 `[🔐 관리자로 로그인하기]` 도 같은 토큰을 담습니다(`js/otp.v14.js`, `action: 'login'`).
+- `onboarding-admin` 은 `body.admin_token` · `x-admin-token` · `Authorization: Bearer <토큰>` 을 받습니다.
+  토큰이 있으면 암호 없이 통과하고, `action: 'login'` 은 목록 없이 토큰만 돌려줍니다.
+  브라우저가 게이트웨이용으로 보내는 anon JWT 는 토큰으로 보지 않습니다(점 1개 = 우리 토큰, 점 2개 = JWT).
+- 테스트: `tests/test_local_v21.py` — 로컬 서버 + **실서버 함수**: 저장소에 암호 원문 없음 · 새로고침·재실행 자동 로그인 ·
+  로그아웃 · 위조/만료 토큰 401 · 신규자 페이지 경로 · 전체 51행 그대로.
+  함수 단독 검사(로컬 deno)는 `tests/test_fn_local_v21.py` — 14가지(틀린 암호·명단 밖·토큰 발급·위조·만료·
+  `Authorization` 토큰·옛 클라이언트)를 확인했습니다.
 
 ## P5 명단 리더팀장 열 제거 · 경력 '재직증명서' (2026-11-30 v20)
 
