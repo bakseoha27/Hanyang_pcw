@@ -78,3 +78,9 @@
 - `anon` 키로 `jungwon_submissions` 조회/수정/삭제 **401**, `jungwon_otps` **401**, 서명 없는 파일 **404**, 버킷 목록 `[]`.
 - 서비스롤 키는 Edge Function 안에서만 쓰고 브라우저로 내려보내지 않습니다.
 - 입사취소(삭제)하면 Storage 파일과 행을 함께 지웁니다.
+
+## 파일 이름의 `v2`
+
+`jungwon/` 화면이 한양 pcw 앱의 서비스워커(`/sw.js`, 캐시 우선)에 걸려 옛 스크립트가 뜨지 않도록
+`js/submit.v2.js` · `js/admin.v2.js` 처럼 **파일 이름에 판을 붙여** 부릅니다.
+안의 내용을 고칠 때는 이름을 한 단계 올리고(`v3`) `index.html` · `admin.html` 의 `<script src>` 도 같이 바꿉니다.
