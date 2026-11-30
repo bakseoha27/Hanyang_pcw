@@ -355,7 +355,8 @@ function loginView() {
     '</div>' +
     '</div>' +
     '<button class="btn btn-primary block" style="margin-top:12px" data-act="loginSubmit">로그인</button>' +
-    '<div class="hint">등록된 <b>이름 · 생년월일 · 전화번호</b>가 같으면 바로 로그인됩니다. 처음이면 기술인으로 자동 등록돼요.</div>' +
+    '<div class="hint">등록된 <b>이름 · 생년월일 · 전화번호</b>가 같으면 바로 로그인됩니다. 처음이면 기술인으로 자동 등록돼요.' +
+    '<br>관리자가 미리 등록해 둔 인원은 <b>이름</b>이 같으면 그 계정으로 연결되고, 비어 있는 생년월일·전화번호만 채워집니다.</div>' +
     '<div class="hint"><b>팀장</b>은 팀장 권한을, <b>양중</b>은 양중 권한을, <b>관리자</b>는 관리자 권한을 등록받은 분만 선택할 수 있습니다.<br>팀장·양중은 암호 없이, 관리자 계정은 관리자 암호를 한 번 더 넣고 로그인합니다.</div>' +
     '<div class="hint">로그인은 이 휴대폰에 저장돼 <b>앱을 닫아도 풀리지 않습니다</b>. 로그아웃은 <b>⚙️ 내 정보</b>에서 직접 눌러야 해요.</div>' +
     '</div>' +
@@ -761,7 +762,7 @@ function openSettings(p) {
     '<div class="sect-t">개인정보 · 민감정보 동의</div>' +
     '<div class="kv"><span>개인정보 수집·이용 동의</span><b>' + (p.privacyAgreedAt
       ? kstDate(p.privacyAgreedAt) + ' ' + kstHM(p.privacyAgreedAt)
-      : '기록 없음 (다음 로그인 시 기록)') + '</b></div>' +
+      : '미가입 · 첫 로그인 때 기록') + '</b></div>' +
     '<div class="kv"><span>동의서 버전</span><b>' + esc(p.privacyVersion || PRIVACY_VERSION) + '</b></div>' +
     '<button class="btn btn-line blue sm block" style="margin-top:9px" data-act="openPrivacy" data-from="settings">개인정보 수집·이용 동의서 보기</button>' +
     '<div class="kv" style="margin-top:11px"><span>민감정보 동의</span><b>' + (p.sensitiveAgreedAt
@@ -2554,7 +2555,8 @@ function openPerson(id) {
     (p.role === 'leader' ? '<span class="tag tag-leader">반장</span>' : '<span class="tag tag-job">기술인</span>') +
     (p.admin ? ' <span class="tag tag-admin">관리자 권한</span>' : '') +
     (p.lifting ? ' <span class="tag tag-lift">양중</span>' : '') +
-    (p.status === 'resigned' ? ' <span class="badge b-res">퇴사</span>' : '') + '</div>' +
+    (p.status === 'resigned' ? ' <span class="badge b-res">퇴사</span>' : '') +
+    (p.status !== 'resigned' && !p.privacyAgreedAt ? ' <span class="badge b-none">미가입</span>' : '') + '</div>' +
     '<div class="muted">' + teamLabel(p.teamId) + ' · ' + esc(p.job) + ' · ' + (p.status === 'resigned' ? '퇴사자 보관함' : statusOf(p)) + '</div></div>' +
     '</div>' +
 

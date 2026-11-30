@@ -973,6 +973,45 @@ var ACTIONS = {
       }
     }
 
+    /* 사전 등록 인원 연결 (2026-12-01)
+       관리자가 앱·DB 에 미리 넣어 둔 사람(아직 로그인 전 · 개인정보 동의 전)은
+       이름이 같으면 새로 INSERT 하지 않고 그 행으로 로그인한다.
+       비어 있는 생년월일·전화번호·직종·입사일만 채우고,
+       단가·팀·권한과 이미 찍어 둔 공수·휴무는 건드리지 않는다. */
+    var linkedPre = !!(found && !found.privacyAgreedAt);   /* 처음 로그인 = 사전 등록 인원 */
+    if (!found) {
+      var pre = await findPreRegisteredWorker(f.name, f.birth, f.pd);
+      if (pre.failed) {
+        toast('등록된 정보를 확인하지 못했어요.<br>전화 · 와이파이 연결을 확인하고 다시 시도해 주세요.');
+        return;
+      }
+      if (pre.ambiguous) {
+        toast('같은 이름으로 미리 등록된 인원이 여러 명이에요.<br>관리자에게 계정 연결을 확인해 달라고 해 주세요.');
+        return;
+      }
+      if (!pre.row && pre.birthOnly && pre.birthOnly.length) {
+        toast('이 이름으로 미리 등록된 인원이 있는데 <b>전화번호가 달라요</b>.<br>관리자에게 번호 확인을 요청해 주세요(중복 등록하지 않았습니다).');
+        return;
+      }
+      if (pre.row) {
+        var fill = {};
+        if (!String(pre.row.birth_date || '')) { fill.birth_date = f.birth; }
+        if (!phoneDigits(pre.row.phone)) { fill.phone = f.phone; }
+        if (!pre.row.job_type && f.job !== LOGIN_MANAGER_LABEL && f.job !== LOGIN_LIFTING_LABEL && f.job !== LOGIN_ADMIN_LABEL) {
+          fill.job_type = f.job;
+        }
+        if (!pre.row.hire_date) { fill.hire_date = ($('#li_hire') ? $('#li_hire').value : '') || todayKey(); }
+        if (Object.keys(fill).length) { await patchWorker(pre.row.id, fill, '사전 등록 인원 연결'); }
+        await loadData({ silent: true });
+        found = state.people.filter(function (p) { return p.id === pre.row.id; })[0];
+        linkedPre = true;
+        if (!found) {
+          toast('미리 등록된 인원 정보를 불러오지 못했어요.<br>잠시 후 다시 시도해 주세요.');
+          return;
+        }
+      }
+    }
+
     /* 팀장 선택 : is_leader 또는 is_admin 인 사람만 통과 · 자동등록 없음 · 관리자만 암호 확인 */
     if (f.job === LOGIN_MANAGER_LABEL) {
       if (!found || !(found.admin || found.role === 'leader')) {
@@ -1073,7 +1112,8 @@ var ACTIONS = {
       if (autoRole === 'lifting') { state.ui.liftingTab = 'all'; } else { state.ui.workerTab = 'home'; }
       render();
       pushSyncToken();
-      toast(found.name + ' 님 로그인 완료 · ' + teamLabel(found.teamId) + (autoRole === 'lifting' ? ' · 양중 화면' : ''));
+      toast(found.name + ' 님 로그인 완료 · ' + teamLabel(found.teamId) + (autoRole === 'lifting' ? ' · 양중 화면' : '') +
+        (linkedPre ? '<br>관리자가 미리 등록해 둔 인원으로 연결했습니다' : ''));
       return;
     }
     var near = state.people.filter(function (p) {

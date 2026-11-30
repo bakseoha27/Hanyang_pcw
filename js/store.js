@@ -1116,6 +1116,37 @@ async function findWorkerInDb(name, birth, pd) {
   return { row: hit[0], dupes: hit };
 }
 
+/* ---------- 사전 등록 인원 연결 (2026-12-01) ----------
+   관리자가 앱·DB 에 미리 넣어 둔 행(아직 로그인한 적 없음 = privacy_agreed_at 없음)을
+   이름으로 찾아, 비어 있는 생년월일·전화번호만 본인 입력으로 채운 뒤 **그 행 그대로** 로그인시킨다.
+   → 새 행을 INSERT 하지 않으므로 미리 찍어 둔 공수·휴무·단가·팀·권한이 그대로 남는다.
+   결과: { row } 찾음 · { row: null } 없음 · { row: null, ambiguous: true } 이름이 겹침
+         · { row: null, birthOnly: [...] } 이름·생년월일은 같은데 전화번호가 다름 · { failed: true } 확인 실패 */
+async function findPreRegisteredWorker(name, birth, pd) {
+  var r = await apiGet('/rest/v1/workers?select=*&name=' + sbEq(name));
+  if (!r || !r.ok || !Array.isArray(r.data)) { return { row: null, failed: true }; }
+  var pre = r.data.filter(function (w) {
+    return w.status !== 'resigned' && !w.privacy_agreed_at;
+  });
+  var ok = pre.filter(function (w) {
+    var wp = phoneDigits(w.phone), wb = String(w.birth_date || '');
+    if (wp && wp !== String(pd || '')) { return false; }
+    if (wb && wb !== String(birth || '')) { return false; }
+    return true;
+  });
+  if (ok.length === 1) { return { row: ok[0] }; }
+  if (ok.length > 1) {
+    /* 이름이 겹칠 때는 전화번호까지 같은 한 명만 연결한다 */
+    var byPhone = ok.filter(function (w) { return pd && phoneDigits(w.phone) === String(pd); });
+    if (byPhone.length === 1) { return { row: byPhone[0] }; }
+    return { row: null, ambiguous: true };
+  }
+  var birthOnly = pre.filter(function (w) {
+    return String(w.birth_date || '') === String(birth || '') && phoneDigits(w.phone) && phoneDigits(w.phone) !== String(pd || '');
+  });
+  return { row: null, birthOnly: birthOnly };
+}
+
 function insertWorker(p, label) {
   return apiWrite({
     m: 'POST', path: '/rest/v1/workers', prefer: 'return=minimal', label: label || '신규 인원 등록',
