@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>seed</title>
+<script>
+  var q = new URLSearchParams(location.search);
+  sessionStorage.setItem('jw_otp_v1', JSON.stringify({
+    token: q.get('t') || '',
+    name: q.get('n') || '',
+    phone: q.get('p') || '',
+    exp: Date.now() + 3600000
+  }));
+  location.replace('./');
+</script>
