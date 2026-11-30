@@ -499,8 +499,8 @@ DB·스토리지·함수 정의는 `projects/onboarding-portal/supabase-onboardi
 - `onboarding-admin` 은 `body.admin_token` · `x-admin-token` · `Authorization: Bearer <토큰>` 을 받습니다.
   토큰이 있으면 암호 없이 통과하고, `action: 'login'` 은 목록 없이 토큰만 돌려줍니다.
   브라우저가 게이트웨이용으로 보내는 anon JWT 는 토큰으로 보지 않습니다(점 1개 = 우리 토큰, 점 2개 = JWT).
-- 테스트: `tests/test_local_v21.py` — 로컬 서버 + **실서버 함수**: 저장소에 암호 원문 없음 · 새로고침·재실행 자동 로그인 ·
-  로그아웃 · 위조/만료 토큰 401 · 신규자 페이지 경로 · 전체 51행 그대로.
+- 테스트: `tests/test_local_v21.py` — 로컬 서버 + **실서버 함수**(`tests/test_live_v21.py` 는 같은 검사를 실사이트로):
+  저장소에 암호 원문 없음 · 새로고침·재실행 자동 로그인 · 로그아웃 · 위조/만료 토큰 401 · 신규자 페이지 경로 · 전체 51행 그대로.
   함수 단독 검사(로컬 deno)는 `tests/test_fn_local_v21.py` — 14가지(틀린 암호·명단 밖·토큰 발급·위조·만료·
   `Authorization` 토큰·옛 클라이언트)를 확인했습니다.
 
