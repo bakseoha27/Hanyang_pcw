@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#14213D">
+<title>중원 P4 PH2 신규자 서류 제출</title>
+<meta name="description" content="중원 P4 PH2 (김영덕팀) 신규자 서류 제출 — 기본 정보 입력과 서류 업로드">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+<style>
+  .datebox{margin-top:8px}
+  .datebox.hide{display:none}
+  .noticebox{margin:10px 0 0;padding:12px 14px;border-radius:12px;background:#EFF4FF;border:1.5px solid #C7D7FE;font-size:12.5px;line-height:1.75;color:#1D2939}
+  .noticebox b{color:#1D4ED8}
+  .noticebox ol{margin:6px 0 0;padding-left:18px}
+  .noticebox li{margin:3px 0}
+  .co-box{margin:10px 0 0;padding:12px 14px;border-radius:12px;background:#FFF7E6;border:1.5px solid #F2C94C;font-size:13px;line-height:1.8;color:#7A4F00}
+  .co-box b{color:#B42318}
+  .co-box .big{font-size:15px;font-weight:900;letter-spacing:-.2px}
+  .weldbox{border:2px dashed #F2C94C;border-radius:16px;background:#FFFDF5;padding:14px 13px 6px;margin:12px 0 4px}
+  .weldbox h3{margin:0 0 6px;font-size:14px;font-weight:900;color:#8A5A00}
+  .hidden-section.hide{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="row">
+      <div class="logo">중</div>
+      <div>
+        <h1>중원 P4 PH2 신규자 서류 제출</h1>
+        <p>김영덕팀 · 모바일 제출</p>
+      </div>
+    </div>
+    <div class="progress"><i id="prog"></i></div>
+  </header>
+
+  <!-- 0. 휴대폰 본인인증 -->
+  <main id="gateArea">
+    <section class="card gate">
+      <h2><span class="step">📲</span> 휴대폰 본인인증</h2>
+      <p class="hint">서류를 작성하기 전에 <b>본인 확인</b>을 먼저 해 주세요.<br>인증한 <b>이름</b>과 <b>휴대폰 번호</b>로 제출되며, 그 값은 바꿀 수 없습니다.</p>
+
+      <div class="field">
+        <label for="vName">이름<span class="req">*</span></label>
+        <input type="text" id="vName" autocomplete="name" placeholder="홍길동">
+      </div>
+
+      <div class="field">
+        <label for="vPhone">전화번호<span class="req">*</span></label>
+        <input type="tel" id="vPhone" inputmode="numeric" autocomplete="tel" placeholder="010-0000-0000" maxlength="13">
+      </div>
+
+      <p class="otperr hide" id="otpErr"></p>
+
+      <button type="button" class="btn" id="otpSendBtn">인증번호 받기</button>
+
+      <div class="otpbox hide" id="otpCodeBox">
+        <div class="field">
+          <label for="otpCode">인증번호 6자리<span class="req">*</span></label>
+          <input type="tel" id="otpCode" class="otpcode" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" maxlength="6">
+          <p class="sub" id="otpHint">문자로 받은 6자리 숫자를 입력해 주세요.</p>
+        </div>
+        <div class="otprow">
+          <span class="otptimer" id="otpTimer">5:00</span>
+          <button type="button" class="linkbtn" id="otpResendBtn">다시 받기</button>
+        </div>
+        <button type="button" class="btn" id="otpVerifyBtn">인증 확인</button>
+      </div>
+    </section>
+
+    <div class="gatefoot">
+      <button type="button" class="adminlink" id="adminGateBtn">🔐 관리자로 로그인하기</button>
+      <button type="button" class="guestlink" id="guestGateBtn">게스트 모드</button>
+    </div>
+  </main>
+
+  <main id="formArea" class="hide">
+    <div class="guestbadge hide" id="guestBadge">👀 게스트 미리보기 모드 · 실제로 제출되지 않습니다</div>
+    <div class="verifiedbar hide" id="verifiedBar">
+      ✅ <b id="verifiedWho"></b> 님 · <span id="verifiedPhone"></span> 인증 완료
+      <small>이름과 휴대폰 번호는 문자 인증으로 확인된 값이라 수정할 수 없습니다.</small>
+    </div>
+
+    <!-- 1. 기본 정보 -->
+    <section class="card">
+      <h2><span class="step">1</span> 기본 정보</h2>
+      <p class="hint">신분증과 똑같이 적어 주세요. 주민등록번호는 서류 확인·4대보험 신고에만 사용합니다.</p>
+
+      <div class="field">
+        <label for="name">성명<span class="req">*</span></label>
+        <input type="text" id="name" autocomplete="name" placeholder="홍길동">
+      </div>
+
+      <div class="field">
+        <label for="rrn">주민등록번호<span class="req">*</span></label>
+        <input type="tel" id="rrn" inputmode="numeric" autocomplete="off" placeholder="000000-0000000" maxlength="14">
+        <p class="sub">숫자만 입력해도 하이픈이 자동으로 들어갑니다.</p>
+      </div>
+
+      <div class="field">
+        <label for="address">주소<span class="req">*</span></label>
+        <textarea id="address" placeholder="예) 경기도 평택시 …" rows="2"></textarea>
+      </div>
+
+      <div class="field">
+        <label>휴대폰 기종<span class="req">*</span></label>
+        <div class="seg" id="seg-os">
+          <label><input type="radio" name="phone_os" value="삼성"><span>삼성</span></label>
+          <label><input type="radio" name="phone_os" value="애플"><span>애플</span></label>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="phone">휴대폰번호<span class="req">*</span></label>
+        <input type="tel" id="phone" inputmode="numeric" autocomplete="tel" placeholder="010-0000-0000" maxlength="13">
+      </div>
+    </section>
+
+    <!-- 2. 근무 정보 -->
+    <section class="card">
+      <h2><span class="step">2</span> 직종</h2>
+      <p class="hint">현장에서 할 일을 골라 주세요. 기술인은 배관공 · 용접공, 관리자는 공사 · 안전 · 품질입니다.</p>
+
+      <div class="field">
+        <label>직종<span class="req">*</span></label>
+        <div class="chips" id="jobChips">
+          <label><input type="radio" name="job_role" value="보통인부"><span>보통인부</span></label>
+          <label><input type="radio" name="job_role" value="배관공"><span>배관공</span></label>
+          <label><input type="radio" name="job_role" value="용접공"><span>용접공</span></label>
+          <label><input type="radio" name="job_role" value="공사"><span>공사</span></label>
+          <label><input type="radio" name="job_role" value="안전"><span>안전</span></label>
+          <label><input type="radio" name="job_role" value="품질"><span>품질</span></label>
+        </div>
+        <p class="sub">조공은 <b>보통인부</b>, 기공은 <b>배관공 · 용접공</b>, 관리자는 <b>공사 · 안전 · 품질</b>로 골라 주세요.</p>
+      </div>
+
+      <div class="field">
+        <label>용접사입니까?<span class="req">*</span></label>
+        <div class="seg" id="seg-welder">
+          <label><input type="radio" name="is_welder" value="N"><span>아니오</span></label>
+          <label><input type="radio" name="is_welder" value="Y"><span>예 (용접사)</span></label>
+        </div>
+        <p class="sub">용접사면 <b>추가서류 4종</b>과 <b>상생협력 포탈 아이디·비밀번호</b>를 받습니다. (아래 6번)</p>
+      </div>
+    </section>
+
+    <!-- 3. 지급품 · 안전 -->
+    <section class="card">
+      <h2><span class="step">3</span> 지급품 · 안전 정보</h2>
+      <p class="hint">현장에서 지급할 안전화 · 조끼 사이즈를 골라 주세요.</p>
+
+      <div class="grid2">
+        <div class="field">
+          <label for="shoe_size">안전화 사이즈<span class="req">*</span></label>
+          <input type="tel" id="shoe_size" inputmode="numeric" placeholder="예) 270">
+        </div>
+        <div class="field">
+          <label>안전화 보유여부<span class="req">*</span></label>
+          <div class="seg mini" id="seg-shoeowned">
+            <label><input type="radio" name="shoe_owned" value="O"><span>O (있음)</span></label>
+            <label><input type="radio" name="shoe_owned" value="X"><span>X (없음)</span></label>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>조끼 사이즈<span class="req">*</span></label>
+        <div class="seg mini" id="seg-vest">
+          <label><input type="radio" name="vest_size" value="XL"><span>XL</span></label>
+          <label><input type="radio" name="vest_size" value="2XL"><span>2XL</span></label>
+          <label><input type="radio" name="vest_size" value="3XL"><span>3XL</span></label>
+          <label><input type="radio" name="vest_size" value="4XL"><span>4XL</span></label>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="blood_type">혈액형<span class="req">*</span></label>
+        <select id="blood_type">
+          <option value="">선택</option>
+          <option value="A(+)형">A(+)형</option><option value="B(+)형">B(+)형</option>
+          <option value="O(+)형">O(+)형</option><option value="AB(+)형">AB(+)형</option>
+          <option value="A(-)형">A(-)형</option><option value="B(-)형">B(-)형</option>
+          <option value="O(-)형">O(-)형</option><option value="AB(-)형">AB(-)형</option>
+        </select>
+        <p class="sub">Rh 음성만 (-) 로 고르시면 됩니다. 잘 모르시면 (+) 를 골라 주세요.</p>
+      </div>
+    </section>
+
+    <!-- 4. 비상연락망 · 경력 -->
+    <section class="card">
+      <h2><span class="step">4</span> 비상연락망 · 경력</h2>
+
+      <div class="grid2">
+        <div class="field">
+          <label for="emergency_phone">비상연락망<span class="req">*</span></label>
+          <input type="tel" id="emergency_phone" inputmode="numeric" placeholder="010-0000-0000" maxlength="13">
+        </div>
+        <div class="field">
+          <label for="emergency_relation">관계<span class="req">*</span></label>
+          <input type="text" id="emergency_relation" placeholder="예) 배우자 · 부모">
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="field">
+          <label for="total_career">총 경력<span class="req">*</span></label>
+          <input type="text" id="total_career" placeholder="예) 12년 0개월">
+          <p class="sub">경력증명서 · 자격득실확인서 기준</p>
+        </div>
+        <div class="field">
+          <label for="construction_career">건설경력 (하이테크)<span class="req">*</span></label>
+          <input type="text" id="construction_career" placeholder="예) 5년 0개월 / 없음">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>TBM리더<span class="req">*</span></label>
+        <div class="seg" id="seg-tbm">
+          <label><input type="radio" name="tbm" value="X"><span>없음 X</span></label>
+          <label><input type="radio" name="tbm" value="Y"><span>있음 (이수일 입력)</span></label>
+        </div>
+        <div class="datebox hide" id="tbmDateBox">
+          <input type="date" id="tbm_leader_date" aria-label="TBM리더 이수일">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>TL증<span class="req">*</span></label>
+        <div class="seg" id="seg-tl">
+          <label><input type="radio" name="tl" value="X"><span>없음 X</span></label>
+          <label><input type="radio" name="tl" value="Y"><span>있음 (이수일 입력)</span></label>
+        </div>
+        <div class="datebox hide" id="tlDateBox">
+          <input type="date" id="tl_cert_date" aria-label="TL증 이수일">
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="safety_edu_date">건설기초이수증 취득일<span class="req">*</span></label>
+        <input type="date" id="safety_edu_date">
+        <p class="sub">기초안전보건교육 이수증에 적힌 취득일을 골라 주세요.</p>
+      </div>
+    </section>
+
+    <!-- 5. 서류 -->
+    <section class="card">
+      <h2><span class="step">5</span> 서류 올리기</h2>
+      <p class="hint">휴대폰 사진첩이나 카카오톡에서 받은 파일을 그대로 올리시면 됩니다.</p>
+
+      <h3 class="zh">📷 사진 올리기</h3>
+
+      <div class="field">
+        <label>신분증 사진<span class="req">*</span></label>
+        <div class="file" data-file="idcard">
+          <div class="thumb" data-thumb>🪪</div>
+          <div class="meta"><b>신분증</b><small data-name>사진 또는 PDF</small></div>
+          <button type="button" class="pick" data-pick>선택</button>
+          <input type="file" accept="image/*,application/pdf">
+        </div>
+        <p class="sub">앞면이 잘 보이게 찍어 주세요. 여백은 자동으로 잘립니다.</p>
+      </div>
+
+      <div class="field">
+        <label>건설기초이수증<span class="req">*</span></label>
+        <div class="file" data-file="edu">
+          <div class="thumb" data-thumb>📜</div>
+          <div class="meta"><b>건설기초이수증</b><small data-name>사진 또는 PDF</small></div>
+          <button type="button" class="pick" data-pick>선택</button>
+          <input type="file" accept="image/*,application/pdf">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>증명사진<span class="req">*</span></label>
+        <div class="file" data-file="photo">
+          <div class="thumb" data-thumb>🙂</div>
+          <div class="meta"><b>증명사진</b><small data-name>사진 선택</small></div>
+          <button type="button" class="pick" data-pick>선택</button>
+          <input type="file" accept="image/*">
+        </div>
+      </div>
+
+      <h3 class="zh">📄 서류 올리기 (PDF)</h3>
+
+      <div class="field">
+        <label>건강보험자격득실확인서<span class="req">*</span></label>
+        <div class="file" data-file="insurance">
+          <div class="thumb" data-thumb>🏛️</div>
+          <div class="meta"><b>자격득실확인서</b><small data-name>PDF 파일</small></div>
+          <button type="button" class="pick" data-pick>선택</button>
+          <input type="file" accept="application/pdf">
+        </div>
+        <div class="note">정부24에서 <b>출력용</b>으로 발급한 <b>1개월 이내</b> PDF만 됩니다. <b>열람용은 사용할 수 없습니다.</b></div>
+      </div>
+
+      <div class="field">
+        <label>건설경력증명서<span class="req">*</span></label>
+        <div class="file" data-file="career">
+          <div class="thumb" data-thumb>📄</div>
+          <div class="meta"><b>건설경력증명서</b><small data-name>PDF 파일</small></div>
+          <button type="button" class="pick" data-pick>선택</button>
+          <input type="file" accept="application/pdf">
+        </div>
+        <div class="note">건설근로자공제회 등에서 발급받은 <b>PDF 파일만</b> 올릴 수 있습니다. 사진·캡처는 접수되지 않습니다.</div>
+      </div>
+
+      <div class="field">
+        <label>건강검진 결과지<span class="opt">일반 · 배치전 · 특수 · 여러 개 추가</span></label>
+        <div class="hlist" id="healthList"></div>
+        <input type="file" id="healthInput" accept="application/pdf" multiple hidden>
+        <button type="button" class="btn ghost sm addh" id="healthAdd">+ 검진 파일 추가</button>
+        <p class="sub">일반 · 배치전 검진을 <b>각각</b> 올려 주세요. 파일을 고르면 PDF 글자를 읽어 <b>검진일자·종류</b>를 자동으로 찾아 줍니다.</p>
+      </div>
+
+      <div class="d2ask" id="d2Ask">
+        <div class="chips" id="d2Chips">
+          <label><input type="checkbox" id="d2Declare"><span>D2 판정이신가요?</span></label>
+        </div>
+        <p class="sub" id="d2AskHint">D2 판정을 받으셨다면 체크해 주세요. 소견서(필수) · 처방전/약봉투(선택) 올리는 칸이 열립니다.</p>
+      </div>
+
+      <div class="d2box hide" id="d2Box">
+        <b>⚠️ D2 판정이 확인되었습니다</b>
+        <p>소견서(필수)와 처방전 또는 약봉투 사진(없으면 패스)을 첨부해 주세요!</p>
+        <div class="d2acts">
+          <button type="button" class="btn sm" data-jump="opinion">소견서 올리기</button>
+          <button type="button" class="btn sm ghost" data-jump="prescription">약봉투 올리기</button>
+        </div>
+      </div>
+
+      <div id="d2Fields" class="hide">
+        <div class="field" id="field-opinion">
+          <label>소견서<span class="req hide" id="opinionReq">*</span><span class="opt" id="opinionOpt">D2 판정을 받은 경우 필수</span></label>
+          <div class="file" data-file="opinion">
+            <div class="thumb" data-thumb>🗒️</div>
+            <div class="meta"><b>소견서</b><small data-name>PDF 파일</small></div>
+            <button type="button" class="pick" data-pick>선택</button>
+            <input type="file" accept="application/pdf">
+          </div>
+        </div>
+
+        <div class="field" id="field-prescription">
+          <label>처방전 또는 약봉투<span class="opt">D2 판정 시 · 없으면 넘어가세요</span></label>
+          <div class="file" data-file="prescription">
+            <div class="thumb" data-thumb>💊</div>
+            <div class="meta"><b>약봉투</b><small data-name>사진 또는 PDF (선택)</small></div>
+            <button type="button" class="pick" data-pick>선택</button>
+            <input type="file" accept="image/*,application/pdf">
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. 용접사 추가서류 -->
+    <section class="card hidden-section hide" id="welderSection">
+      <h2><span class="step">6</span> 용접사 추가서류</h2>
+      <div class="noticebox">
+        <b>용접사는 아래 5가지를 모두 준비해 주세요.</b>
+        <ol>
+          <li><b>건강보험자격득실확인서</b> — 정부24 <b>출력용</b> · <b>1개월 이내</b> 발급 (열람용 사용불가) <span style="color:#667085">→ 위 5번에서 올립니다</span></li>
+          <li><b>이력서</b> — 득실 보고 <b>최신순</b> 작성 · <b>꼭 엑셀(.xlsx/.xls) 파일</b> · 사진 불필요</li>
+          <li><b>이관서류</b> — 파일 올리기</li>
+          <li><b>SIL No 상생협력포탈 캡쳐본</b> — 캡쳐 이미지 또는 PDF</li>
+          <li><b>상생협력 포탈 아이디 / 비밀번호</b> — 아래에 적어 주세요</li>
+        </ol>
+      </div>
+
+      <div class="field" style="margin-top:14px">
+        <label>2. 이력서 (엑셀)<span class="req">*</span></label>
+        <div class="file" data-file="resume">
+          <div class="thumb" data-thumb>📊</div>
+          <div class="meta"><b>이력서</b><small data-name>.xlsx / .xls 파일</small></div>
+          <button type="button" class="pick" data-pick>선택</button>
+          <input type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
+        </div>
+        <p class="sub">사진은 넣지 않아도 됩니다. 엑셀 파일로만 받습니다.</p>
+      </div>
+
+      <div class="field">
+        <label>3. 이관서류<span class="opt">PDF · 사진 · 엑셀</span></label>
+        <div class="file" data-file="transfer">
+          <div class="thumb" data-thumb>📦</div>
+          <div class="meta"><b>이관서류</b><small data-name>파일 선택</small></div>
+          <button type="button" class="pick" data-pick>선택</button>
+          <input type="file" accept="image/*,application/pdf,.xlsx,.xls">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>4. SIL No 상생협력포탈 캡쳐본<span class="req">*</span></label>
+        <div class="file" data-file="sil">
+          <div class="thumb" data-thumb>🖼️</div>
+          <div class="meta"><b>SIL No 캡쳐본</b><small data-name>캡쳐 이미지 또는 PDF</small></div>
+          <button type="button" class="pick" data-pick>선택</button>
+          <input type="file" accept="image/*,application/pdf">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>5. 상생협력 포탈 아이디<span class="req">*</span></label>
+        <input type="text" id="portal_id" autocomplete="off" placeholder="아이디">
+      </div>
+
+      <div class="field">
+        <label>5. 상생협력 포탈 비밀번호<span class="req">*</span></label>
+        <input type="password" id="portal_pw" autocomplete="new-password" placeholder="비밀번호">
+        <p class="sub">업체 변경 등록에만 쓰이며 관리자만 볼 수 있습니다.</p>
+      </div>
+
+      <div class="co-box">
+        <div class="big">⚠️ 업체 변경 필수!</div>
+        <div>업체명: <b>중원엔지니어링</b></div>
+        <div>사업자 번호: <b>207-81-48924</b></div>
+        <div>대표자명: <b>박정필 민영관</b></div>
+      </div>
+    </section>
+
+    <!-- 7. 동의 -->
+    <section class="card">
+      <h2><span class="step">7</span> 개인정보 동의</h2>
+      <p class="hint">아래 세 가지에 모두 동의하셔야 서류가 접수됩니다.</p>
+
+      <div class="consent all">
+        <div class="line">
+          <input type="checkbox" id="agreeAll">
+          <label class="t" for="agreeAll">전체 동의합니다<small>아래 필수 동의 3가지를 한 번에 선택합니다.</small></label>
+        </div>
+      </div>
+
+      <div class="consent">
+        <div class="line">
+          <input type="checkbox" class="agree" id="agree_privacy">
+          <label class="t" for="agree_privacy">[필수] 개인정보 수집·이용 동의
+            <small>보유기간: 입사 시부터 퇴사 전까지 보관 · 입사 취소 시 즉시 영구 파기</small></label>
+        </div>
+      </div>
+
+      <div class="consent">
+        <div class="line">
+          <input type="checkbox" class="agree" id="agree_unique">
+          <label class="t" for="agree_unique">[필수] 고유식별정보(주민등록번호) 처리 동의
+            <small>주민등록번호는 본인 확인·4대보험 신고 등 법령상 업무에만 사용합니다.</small></label>
+        </div>
+      </div>
+
+      <div class="consent">
+        <div class="line">
+          <input type="checkbox" class="agree" id="agree_sensitive">
+          <label class="t" for="agree_sensitive">[필수] 민감정보(건강검진·혈액형·소견서) 처리 동의
+            <small>현장 안전 배치와 지급품 준비 목적으로만 사용합니다.</small></label>
+        </div>
+      </div>
+      <p class="sub" style="margin:0 0 12px;color:#98A2B3;font-size:11.5px">동의 일시는 제출 시점으로 자동 기록됩니다.</p>
+    </section>
+
+    <p style="text-align:center;color:#98A2B3;font-size:11.5px;margin:6px 0 26px;line-height:1.7">
+      <b style="color:#475467">문의사항: <a href="tel:01098862959" style="color:#2F6BFF;font-weight:900;text-decoration:underline">박서하 (010-9886-2959)</a></b><br>
+      중원엔지니어링 · 중원 P4 PH2 (김영덕팀)
+    </p>
+  </main>
+
+  <div class="submitbar hide" id="submitbar">
+    <div class="inner">
+      <button class="btn" id="submitBtn">서류 제출하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 제출 완료 -->
+<div class="modal" id="doneModal">
+  <div class="bg"></div>
+  <div class="sheet">
+    <div class="head"><b>제출 완료</b></div>
+    <div class="body">
+      <div class="done-card">
+        <div class="big">✅</div>
+        <h2>서류가 접수되었습니다</h2>
+        <p id="doneName"></p>
+        <p>담당자가 확인한 뒤 연락드립니다.</p>
+        <div class="done-list" id="doneList"></div>
+      </div>
+      <button class="btn ghost sm" id="doneClose" style="margin-top:14px">닫기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 관리자 로그인 -->
+<div class="modal" id="adminLoginModal">
+  <div class="bg" data-close></div>
+  <div class="sheet">
+    <div class="head"><b>관리자 로그인</b><button type="button" data-close>✕</button></div>
+    <div class="body">
+      <p style="margin:0 0 12px;font-size:12.5px;color:#667085;line-height:1.55">지정된 관리자만 들어갈 수 있습니다.<br>이름 · 전화번호 · 관리자 암호가 맞으면 <b>문자 인증 없이</b> 바로 관리자 페이지로 이동합니다.</p>
+      <p class="otperr hide" id="adminErr"></p>
+      <div class="field">
+        <label for="gAdminName">이름</label>
+        <input type="text" id="gAdminName" autocomplete="name" placeholder="예) 박서하">
+      </div>
+      <div class="field">
+        <label for="gAdminPhone">전화번호</label>
+        <input type="tel" id="gAdminPhone" inputmode="numeric" placeholder="010-0000-0000" maxlength="13">
+      </div>
+      <div class="field">
+        <label for="gAdminPass">관리자 암호</label>
+        <input type="password" id="gAdminPass" autocomplete="current-password" placeholder="관리자 암호">
+      </div>
+      <button class="btn" id="gAdminLogin">관리자 페이지로 들어가기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 게스트 모드 -->
+<div class="modal" id="guestModal">
+  <div class="bg" data-close></div>
+  <div class="sheet">
+    <div class="head"><b>게스트 모드</b><button type="button" data-close>✕</button></div>
+    <div class="body">
+      <p style="margin:0 0 12px;font-size:12.5px;color:#667085;line-height:1.55">암호를 넣으면 <b>문자 인증 없이</b> 서류 작성 화면을 둘러볼 수 있습니다.<br>게스트 모드에서는 <b>실제로 제출되지 않습니다</b>.</p>
+      <p class="otperr hide" id="guestErr"></p>
+      <div class="field">
+        <label for="gGuestPass">암호</label>
+        <input type="password" id="gGuestPass" autocomplete="off" placeholder="게스트 암호">
+      </div>
+      <button class="btn" id="gGuestEnter">게스트로 둘러보기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 사진 편집 -->
+<div class="modal photoedit" id="photoEditModal">
+  <div class="bg" data-pe-cancel></div>
+  <div class="sheet">
+    <div class="head"><b id="peTitle">사진 편집</b><button type="button" data-pe-cancel>✕</button></div>
+    <div class="body">
+      <div class="blurbar hide" id="peBlur">
+        <b>⚠️ 사진이 흐릿해서 글자가 잘 안 보일 수 있어요!</b>
+        <p>선명한 사진이 있다면 다시 올려 주세요.</p>
+        <div class="d2acts">
+          <button type="button" class="btn sm" id="peReselect">다른 사진 다시 고르기</button>
+          <button type="button" class="btn sm ghost" id="peUseAnyway">그대로 사용</button>
+        </div>
+      </div>
+      <div class="pewrap">
+        <div class="pebox" id="peBox">
+          <canvas id="peCanvas"></canvas>
+          <div class="pecrop" id="peCrop">
+            <i class="hd nw" data-h="nw"></i><i class="hd n" data-h="n"></i><i class="hd ne" data-h="ne"></i>
+            <i class="hd w" data-h="w"></i><i class="hd e" data-h="e"></i>
+            <i class="hd sw" data-h="sw"></i><i class="hd s" data-h="s"></i><i class="hd se" data-h="se"></i>
+          </div>
+        </div>
+      </div>
+      <p class="peinfo" id="peInfo"></p>
+      <p class="pehint">네모 안쪽만 남습니다 · 모서리를 끌어 조절하세요.</p>
+      <div class="peacts">
+        <button type="button" class="btn sm ghost" id="peRotate">↻ 90° 회전</button>
+        <button type="button" class="btn sm ghost" id="peAuto">자동 여백 자르기</button>
+        <button type="button" class="btn sm ghost" id="peReset">초기화</button>
+      </div>
+      <button type="button" class="btn" id="peApply">이대로 적용</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="js/config.js"></script>
+<script src="js/otp.js"></script>
+<script src="vendor/pdfjs/pdf.min.js"></script>
+<script src="js/exam.js"></script>
+<script src="js/submit.js"></script>
+</body>
+</html>

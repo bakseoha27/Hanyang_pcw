@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#14213D">
+<title>중원 P4 PH2 신규자 서류 관리</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+<style>
+  body{background:#EEF2F8;}
+  .login-wrap{max-width:430px;margin:0 auto;padding:26px 16px 40px;min-height:100vh;}
+  .login-card{background:#fff;border-radius:20px;box-shadow:var(--shadow);padding:22px 18px 18px;}
+  .login-card .ic{width:52px;height:52px;border-radius:16px;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;margin-bottom:14px;}
+  .login-card h1{margin:0 0 6px;font-size:19px;font-weight:900;letter-spacing:-.5px;}
+  .login-card p{margin:0 0 18px;font-size:12.5px;color:var(--gray);line-height:1.55;}
+  .login-card .err{margin:0 0 12px;padding:10px 12px;border-radius:11px;background:var(--red-soft);color:#B42318;font-size:12.5px;font-weight:800;display:none;}
+  .login-card .err.on{display:block;}
+  .foot{margin-top:14px;text-align:center;font-size:11.5px;color:#98A2B3;line-height:1.6;}
+  .wbadge{display:inline-block;margin-left:4px;padding:1px 6px;border-radius:6px;background:#FFF3D6;color:#8A5A00;font-size:10.5px;font-weight:900;vertical-align:middle}
+  .dsec{margin:14px 0 0;padding:13px 13px 4px;border:1.5px solid var(--line);border-radius:14px;background:#fff}
+  .dsec h4{margin:0 0 10px;font-size:13px;font-weight:900;color:#344054}
+  .kv2{display:grid;grid-template-columns:96px 1fr;gap:6px 10px;font-size:13px;line-height:1.5}
+  .kv2 b{color:#667085;font-weight:800}
+  .kv2 span{color:#101828;font-weight:700;word-break:break-all}
+  .pwline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .pwline code{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:#F2F4F7;padding:3px 8px;border-radius:8px}
+  .copyb{border:1.5px solid var(--line);background:#fff;border-radius:8px;padding:3px 9px;font-size:11.5px;font-weight:900;color:#2F6BFF}
+  .filerow{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px dashed #EAECF0;font-size:12.5px}
+  .filerow:last-child{border-bottom:0}
+  .filerow .fn{flex:1;word-break:break-all}
+  .filerow a,.filerow button{font-size:11.5px;font-weight:900;color:#2F6BFF;background:none;border:0;text-decoration:underline}
+  .stline{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}
+  .stbtn{border:1.5px solid var(--line);background:#fff;border-radius:9px;padding:7px 11px;font-size:12px;font-weight:900;color:#475467}
+  .stbtn.on{background:#14213D;color:#fff;border-color:#14213D}
+  .editg{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+  .editg .field{margin:0}
+  .hint2{font-size:11.5px;color:#98A2B3;margin:6px 0 0;line-height:1.55}
+  .hist{margin:0;padding:0;list-style:none;font-size:12px;color:#475467;line-height:1.6}
+  .hist li{padding:6px 0;border-bottom:1px dashed #EAECF0}
+  .hist li:last-child{border-bottom:0}
+  .hist b{color:#344054}
+</style>
+</head>
+<body>
+
+<!-- 로그인 -->
+<div id="loginView" class="login-wrap">
+  <div class="login-card">
+    <div class="ic">🔐</div>
+    <h1>중원 P4 PH2 신규자 서류 관리</h1>
+    <p>김영덕팀 · 지정된 관리자만 열람할 수 있습니다.<br>이름 · 전화번호 · 관리자 암호를 입력해 주세요.<br><b style="color:#2F6BFF">한 번 들어가면 이 기기에서는 24시간 동안 다시 묻지 않습니다.</b></p>
+    <div class="err" id="loginErr"></div>
+    <div class="field">
+      <label for="an">이름</label>
+      <input type="text" id="an" autocomplete="name" placeholder="예) 박서하">
+    </div>
+    <div class="field">
+      <label for="ap">전화번호</label>
+      <input type="tel" id="ap" inputmode="numeric" placeholder="010-0000-0000" maxlength="13">
+    </div>
+    <div class="field">
+      <label for="ac">관리자 암호</label>
+      <input type="password" id="ac" autocomplete="current-password" placeholder="관리자 암호">
+    </div>
+    <button class="btn" id="loginBtn" style="margin-top:6px">들어가기</button>
+    <p class="foot">제출된 주민등록번호·신분증·건강검진은 지정 관리자만 내려받을 수 있으며,<br>입사 취소 시 파일과 기록을 함께 영구 삭제합니다.</p>
+  </div>
+</div>
+
+<!-- 관리자 -->
+<div id="adminView" class="hide">
+  <div class="ahd">
+    <b>중원 P4 PH2 신규자 서류 관리</b>
+    <span class="who" id="whoami"></span>
+    <button class="btn gray sm" id="logoutBtn" style="width:auto;height:32px;padding:0 12px;font-size:12px;border-radius:9px">로그아웃</button>
+  </div>
+
+  <div class="abody">
+    <div class="panel">
+      <div class="tabs" id="tabs">
+        <button type="button" class="tab on" data-tab="active">진행중 <b id="cntActive">0</b></button>
+        <button type="button" class="tab" data-tab="archived">취합완료 <b id="cntArchived">0</b></button>
+        <button type="button" class="tab" data-tab="hold">보류 <b id="cntHold">0</b></button>
+        <button type="button" class="tab" data-tab="hired">확정 <b id="cntHired">0</b></button>
+        <button type="button" class="tab" data-tab="resigned">퇴사 <b id="cntResigned">0</b></button>
+        <button type="button" class="tab" data-tab="all">전체 <b id="cntAll">0</b></button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="pb actbar">
+        <div class="stat3">
+          <div class="s"><small>전체 제출</small><b id="statAll">0</b></div>
+          <div class="s"><small>용접사</small><b id="statWelder" style="color:#8A5A00">0</b></div>
+          <div class="s"><small>오늘 제출</small><b id="statToday" style="color:#1D4ED8">0</b></div>
+        </div>
+        <div class="toolbar">
+          <button class="btn grow white" id="btnZip">📦 중원 양식 ZIP 통째로 받기</button>
+          <button class="btn grow white" id="btnListXlsx">📊 신규자리스트 엑셀만</button>
+          <button class="btn grow white" id="btnIdXlsx">🪪 신분증·이수증 엑셀만</button>
+          <button class="btn grow white" id="btnRefresh">🔄 새로고침</button>
+        </div>
+      </div>
+      <p class="hint2" style="padding:0 14px 10px;margin:0">ZIP은 체크한 인원만 받습니다. 체크가 없으면 <b>보고 있는 탭 전체</b>입니다. (카톡·인앱 브라우저에서도 바로 내려받힙니다)</p>
+    </div>
+
+    <div class="panel">
+      <div class="ph">
+        <b>제출 현황</b>
+        <input type="text" id="q" placeholder="이름·연락처·직종 검색" style="flex:1 1 130px;min-width:120px;padding:9px 12px;border:1.5px solid var(--line);border-radius:10px;font-size:13.5px">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:800;color:#475467">
+          <input type="checkbox" id="chkAll" style="width:17px;height:17px;accent-color:#2F6BFF"> 전체 선택
+        </label>
+      </div>
+      <div class="pb">
+        <div class="listbar">
+          <div class="sub">이름을 누르면 상세(모든 항목·서류·포탈 ID/PW·수정 이력)가 열립니다.</div>
+        </div>
+        <div class="tblwrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th class="c-chk"></th>
+                <th class="c-name">이름</th>
+                <th>직종</th>
+                <th>생년월일</th>
+                <th>연락처</th>
+                <th>비상연락망</th>
+                <th>제출일</th>
+                <th>수정</th>
+                <th>상태</th>
+              </tr>
+            </thead>
+            <tbody id="list"></tbody>
+          </table>
+        </div>
+        <div id="empty" class="hide" style="text-align:center;color:#98A2B3;font-size:13px;padding:28px 0">아직 제출된 서류가 없습니다.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 상세 -->
+<div class="modal" id="detailModal">
+  <div class="bg" data-close></div>
+  <div class="sheet">
+    <div class="head"><b id="detailTitle">제출 정보</b><button type="button" data-close>✕</button></div>
+    <div class="body" id="detailBody"></div>
+  </div>
+</div>
+
+<!-- 서류 보기 -->
+<div class="modal viewer" id="viewModal">
+  <div class="bg" data-close></div>
+  <div class="sheet">
+    <div class="head"><b id="viewTitle">서류 보기</b>
+      <span class="vacts">
+        <a id="viewOpen" href="#" target="_blank" rel="noopener">새 창</a>
+        <button type="button" data-close>✕</button>
+      </span>
+    </div>
+    <div class="body" id="viewBody"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="js/config.js"></script>
+<script src="js/admin.js"></script>
+</body>
+</html>
