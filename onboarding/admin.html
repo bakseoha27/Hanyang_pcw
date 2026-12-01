@@ -7,7 +7,7 @@
 <title>신규입사자 서류 관리 · 한양 pcw팀</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/app.v12.css">
+<link rel="stylesheet" href="css/app.v13.css">
 <style>
   body{background:#EEF2F8;}
   .login-wrap{max-width:430px;margin:0 auto;padding:26px 16px 40px;min-height:100vh;}
@@ -59,6 +59,7 @@
       <div class="tabs" id="tabs">
         <button type="button" class="tab on" data-tab="active">진행중 <b id="cntActive">0</b></button>
         <button type="button" class="tab" data-tab="archived">취합완료 <b id="cntArchived">0</b></button>
+        <button type="button" class="tab" data-tab="edu">🎓 교육 <b id="cntEdu">0</b></button>
         <button type="button" class="tab" data-tab="hold">보류 <b id="cntHold">0</b></button>
         <button type="button" class="tab" data-tab="hired">확정 <b id="cntHired">0</b></button>
         <button type="button" class="tab" data-tab="resigned">퇴사 <b id="cntResigned">0</b></button>
@@ -151,6 +152,9 @@
             <option value="">선택한 인원 처리 ▾</option>
             <option value="hired">✅ 확정(근무중)</option>
             <option value="archive">📁 취합완료</option>
+            <option value="edu_plan">🎓 취합완료(교육예정)</option>
+            <option value="edu_ing">🎓 교육 중</option>
+            <option value="edu_cancel">🚫 교육 취소 (서류 보관)</option>
             <option value="hold">⏸️ 입사보류</option>
             <option value="plan">▶️ 진행중 복귀</option>
             <option value="resigned">🚪 퇴사 처리</option>
@@ -266,9 +270,11 @@
         <label for="m_status">상태</label>
         <select id="m_status">
           <option value="submitted">입사예정</option>
+          <option value="edu_plan">🎓 취합완료(교육예정)</option>
+          <option value="edu_ing">🎓 교육 중</option>
           <option value="hold">⏸️ 입사보류</option>
         </select>
-        <p class="sub">입사가 미뤄진 사람은 <b>입사보류</b>로 등록해 두면 목록·[전체] 탭 보류 필터에 나옵니다.</p>
+        <p class="sub">입사가 미뤄진 사람은 <b>입사보류</b>로, 서류를 다 받고 교육을 기다리는 사람은 <b>취합완료(교육예정)</b>으로 등록해 두면 목록·[교육] 탭에 나옵니다.</p>
       </div>
       <div class="field">
         <label for="m_wage">단가</label>
@@ -316,6 +322,6 @@
 <script src="vendor/pdfjs/pdf.min.js"></script>
 <script src="js/exam.js"></script>
 <script src="js/config.v13.js"></script>
-<script src="js/admin.v22.js"></script>
+<script src="js/admin.v23.js"></script>
 </body>
 </html>

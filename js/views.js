@@ -1891,6 +1891,88 @@ function adminHeadcountCard() {
     '</div>';
 }
 
+/* ---------- 🎓 교육 인원 (v31) — 신규자 서류관리에서 자동으로 가져온다 ----------
+   · 총원   : 현장 인원 (교육 중 · 교육예정 · 교육 취소는 빼고 센다)
+   · 교육중 : 상태가 '교육 중' 이거나 한양교육일 ≤ 오늘 ≤ 홍채등록일
+   · 교육예정 : 아직 교육이 시작되지 않은 사람 — 날짜를 고르면 그 날 일정이 걸린 사람만 */
+function eduBadge(x, opt) {
+  var st = x && x.status;
+  if (opt && opt.ing) {
+    return '<span class="badge b-edu-ing">교육 중</span>';
+  }
+  var cls = st === 'edu_cancel' ? 'b-edu-cancel' : (st === 'edu_ing' ? 'b-edu-ing' : 'b-edu-plan');
+  var lab = st === 'submitted' ? '교육예정' : (EDU_STATUS_LABEL[st] || '교육');
+  return '<span class="badge ' + cls + '">' + esc(lab) + '</span>';
+}
+function eduRowHTML(x, opt) {
+  var meta = [];
+  if (x.vendor) { meta.push(x.vendor); }
+  if (x.job_role) { meta.push(x.job_role); }
+  var nm = String(x.name || '');
+  return '<div class="p-row edu-row">' +
+    '<span class="av">' + esc(nm.slice(0, 1)) + '</span>' +
+    '<span class="p-main"><span class="p-name">' + esc(nm) + ' ' + eduBadge(x, opt) + '</span>' +
+    '<span class="p-sub">' + esc(meta.join(' · ')) + (meta.length ? ' · ' : '') +
+    '교육 ' + esc(eduRangeText(x)) + '</span></span>' +
+    '</div>';
+}
+function adminEduCard() {
+  if (!isAdminView()) { return ''; }
+  var tk = todayKey();
+  var rows = eduRows();
+  var now = eduNowList(tk);
+  var planAll = eduPlanList(tk);
+  var onsiteN = onsitePeople().length;
+  var offN = eduOffsiteWorkers().length;
+
+  var planDate = /^\d{4}-\d{2}-\d{2}$/.test(String(state.ui.eduPlanDate || '')) ? state.ui.eduPlanDate : '';
+  var planList = planDate ? planAll.filter(function (x) { return eduOnDate(x, planDate); }) : planAll;
+
+  var nowMore = !!state.ui.eduMoreNow;
+  var planMore = !!state.ui.eduMorePlan;
+  var nowShow = nowMore ? now : now.slice(0, 5);
+  var planShow = planMore ? planList : planList.slice(0, 6);
+
+  var nowRows = nowShow.length
+    ? '<div class="hc-list">' + nowShow.map(function (x) { return eduRowHTML(x, { ing: true }); }).join('') + '</div>' +
+      (now.length > 5 ? '<button class="edu-more" data-act="eduMoreNow">' +
+        (nowMore ? '접기 \u25b4' : (now.length - 5) + '명 더 보기 \u25be') + '</button>' : '')
+    : '<div class="edu-none">오늘 교육 중인 인원이 없습니다.</div>';
+  var planRows = planShow.length
+    ? '<div class="hc-list">' + planShow.map(eduRowHTML).join('') + '</div>' +
+      (planList.length > 6 ? '<button class="edu-more" data-act="eduMorePlan">' +
+        (planMore ? '접기 \u25b4' : (planList.length - 6) + '명 더 보기 \u25be') + '</button>' : '')
+    : '<div class="edu-none">' + (planDate ? shortDate(planDate) + ' 에 교육 일정이 걸린 인원이 없습니다.' : '교육예정 인원이 없습니다.') + '</div>';
+
+  return '<div class="card edu-card">' +
+    '<div class="card-head"><div><div class="sec-t">🎓 교육 인원</div>' +
+    '<div class="muted">신규자 서류관리와 자동으로 연결 · ' + mdLabel(tk) + ' ' + wd(tk) + '요일</div></div>' +
+    '<span class="pill-mini">오늘 기준</span></div>' +
+    '<div class="hc-grid">' +
+    '<div class="hc-item"><div class="hc-num">' + onsiteN + '</div><div class="hc-lab">총원</div></div>' +
+    '<div class="hc-item"><div class="hc-num c-in">' + now.length + '</div><div class="hc-lab">교육중</div></div>' +
+    '<div class="hc-item"><div class="hc-num c-out">' + planList.length + '</div><div class="hc-lab">교육예정</div>' +
+    '<div class="hc-mode">' + (planDate ? esc(shortDate(planDate)) : '전체') + '</div></div>' +
+    '</div>' +
+    (offN ? '<div class="edu-note">교육 인원 ' + offN + '명(같은 이름)은 총원에서 뺐습니다.</div>' : '') +
+    '<div class="hc-sect"><div class="hc-head2"><div class="hc-t">교육중 <b>' + now.length + '명</b>' +
+    (now.length ? '' : ' <span class="hc-none-inline">(없음)</span>') + '</div>' +
+    '<button class="hc-copy" data-act="eduCancels">교육 취소 ' + eduCancelList().length + '</button></div>' +
+    nowRows + '</div>' +
+    '<div class="hc-sect"><div class="hc-head2"><div class="hc-t">교육예정 <b>' + planList.length + '명</b>' +
+    (planDate ? ' <span class="edu-dl">' + esc(shortDate(planDate)) + ' 일정</span>' : '') + '</div>' +
+    '<span class="hc-sub2">' + (planDate ? '날짜 기준' : '전체 예정') + '</span></div>' +
+    '<div class="edu-datebar">' +
+    '<input type="date" id="eduDate" value="' + esc(planDate) + '" aria-label="교육 날짜로 보기">' +
+    (planDate ? '<button class="edu-today" data-act="eduPlanToday">오늘</button>' : '') +
+    (planDate ? '<button class="edu-all" data-act="eduPlanAll">전체 예정</button>' : '') +
+    '</div>' +
+    planRows + '</div>' +
+    (rows.length ? '<div class="edu-foot">교육 중 = 상태가 <b>교육 중</b>이거나 <b>한양교육일 ~ 홍채등록일</b> 사이인 사람 · 명단은 신규자 서류관리에서 고칩니다.</div>'
+      : '<div class="edu-foot">불러온 교육 인원이 없습니다. 신규자 서류관리에서 상태를 <b>취합완료(교육예정) · 교육 중</b>으로 바꾸면 여기에 나옵니다.</div>') +
+    '</div>';
+}
+
 /* 한달 간단히 보기 — 날짜별 출근·휴무·퇴사 요약 */
 function hcMonthHTML(mk) {
   var sp = String(mk).split('-');
@@ -2118,7 +2200,7 @@ function adminTodayBody() {
      모바일에서는 .dash-col{display:contents} 로 위에서 아래로 지금과 같은 순서로 흐른다. */
   return '<div class="dash-grid">' +
     '<div class="dash-col dash-col-l">' +
-      noticeBannerHTML('admin') + schedSummaryHTML() + adminHeadcountCard() + tbmAlertHTML() + adminLiftCard() +
+      noticeBannerHTML('admin') + schedSummaryHTML() + adminHeadcountCard() + adminEduCard() + tbmAlertHTML() + adminLiftCard() +
     '</div>' +
     '<div class="dash-col dash-col-r">' +
       statCard + wtCard + leaveCard + avgCard + peopleCard +

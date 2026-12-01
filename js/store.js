@@ -23,6 +23,7 @@ var state = {
   sharedTools: [],            /* 공도구리스트 */
   ppeSigs: [],                /* 보호구 서명지 (sign_date · worker_id · item_key 1건) */
   ppeItems: [],               /* 안전보호구·시설물 품목 (ppe_items · 없으면 기본 8종) */
+  eduRoster: [],              /* 🎓 교육 인원 (신규자 서류관리 → onboarding_edu_roster · 이름·업체·교육일·홍채일·상태만) */
   docs: { risk: [], spec: [] },
   draft: null,
   memos: {},                  /* worker_memos · 내가 쓴 개인 메모 { targetId: {memo, at} } */
@@ -289,6 +290,7 @@ function buildState(d) {
     sharedTools: [],
     ppeSigs: [],
     ppeItems: [],
+    eduRoster: Array.isArray(d.eduRoster) ? d.eduRoster : (state.eduRoster || []),
     docs: { risk: [], spec: [] },
     draft: state.draft,
     memos: state.memos || {},
@@ -521,11 +523,13 @@ function fetchTables() {
     '/rest/v1/material_orders?select=*&order=order_date.desc',
     '/rest/v1/shared_tools?select=*&order=created_at.asc',
     '/rest/v1/ppe_signatures?select=*&order=sign_date.desc',
-    '/rest/v1/ppe_items?select=*&order=sort_order.asc,created_at.asc'
+    '/rest/v1/ppe_items?select=*&order=sort_order.asc,created_at.asc',
+    /* v31 교육 인원 — 신규자 서류관리(Supabase 함수)에서 최소 필드만 받아 온다 (실패해도 앱은 그대로) */
+    '/rest/v1/rpc/onboarding_edu_roster'
   ];
   return Promise.all(q.map(function (path) { return apiGet(path); })).then(function (res) {
     /* schedules · early_leaves · 양중 5개 테이블은 실패해도 앱 전체를 멈추지 않는다 */
-    var soft = [9, 10, 11, 12, 13, 14, 15];
+    var soft = [9, 10, 11, 12, 13, 14, 15, 16];
     var bad = res.filter(function (r, i) { return !r.ok && soft.indexOf(i) < 0; })[0];
     if (bad) {
       var e = new Error(bad.error || 'DB 연결 실패');
@@ -548,7 +552,8 @@ function fetchTables() {
       materialOrders: softData(res[12]),
       sharedTools: softData(res[13]),
       ppeSigs: softData(res[14]),
-      ppeItems: softData(res[15])
+      ppeItems: softData(res[15]),
+      eduRoster: softData(res[16])
     };
   });
 }
@@ -573,7 +578,8 @@ function saveCache(raw) {
       materialOrders: raw.materialOrders || [],
       sharedTools: raw.sharedTools || [],
       ppeSigs: raw.ppeSigs || [],
-      ppeItems: raw.ppeItems || []
+      ppeItems: raw.ppeItems || [],
+      eduRoster: raw.eduRoster || []
     };
     localStorage.setItem(CACHE_KEY, JSON.stringify({ at: new Date().toISOString(), d: d }));
   } catch (e) { /* 저장 불가 */ }
@@ -761,6 +767,100 @@ function saveContactMemoRow(authorId, targetId, memo) {
 }
 function teamById(id) { return state.teams.filter(function (t) { return t.id === id; })[0] || null; }
 function activePeople() { return state.people.filter(function (p) { return p.status !== 'resigned'; }); }
+
+/* =========================================================
+   🎓 교육 인원 (v31 · 2026-12-01)
+   신규자 서류관리(onboarding_submissions)의 교육 상태를 메인 앱이 읽어 온다.
+   · 서버는 이름 · 업체 · 직종 · 한양교육일 · 홍채등록일 · 상태만 내려 준다
+     (주민번호 · 연락처 · 단가 · 계좌 · 서류 주소는 내려오지 않음)
+   · 교육 중 판정 : 상태가 '교육 중' 이거나 한양교육일 ≤ 오늘 ≤ 홍채등록일
+     (홍채등록일이 아직 없으면 교육일 이후를 교육 기간으로 본다)
+   · 교육 인원(교육 중 · 교육예정 · 교육 취소)은 현장 총원에서 뺀다
+   ========================================================= */
+var EDU_STATUS_LABEL = {
+  edu_plan: '취합완료(교육예정)',
+  edu_ing: '교육 중',
+  edu_cancel: '교육 취소',
+  submitted: '입사예정'
+};
+function eduRows() { return Array.isArray(state.eduRoster) ? state.eduRoster : []; }
+function eduKey(s) { return String(s == null ? '' : s).replace(/\s+/g, '').trim(); }
+function eduDateOf(v) { return String(v == null ? '' : v).slice(0, 10); }
+/* 교육 중 (오늘 k 기준) — 교육 취소는 언제나 제외
+   · 상태가 '교육 중'이면 그대로 교육 중
+   · 그 밖에는 한양교육일 ≤ 오늘 ≤ 홍채등록일 범위에 오늘이 들어야 한다 (두 날짜가 모두 있어야 함)
+     → 이미 현장에 들어온 사람(홍채일 없이 교육일만 있는 경우)을 교육 중으로 잘못 세지 않는다 */
+function eduIsNow(x, k) {
+  if (!x || x.status === 'edu_cancel') { return false; }
+  if (x.status === 'edu_ing') { return true; }
+  var from = eduDateOf(x.edu_date);
+  var to = eduDateOf(x.iris_date);
+  if (!from || !to) { return false; }
+  return from <= k && k <= to;
+}
+/* 교육예정 — 아직 교육이 시작되지 않은 사람 (상태 edu_plan 이거나 일정만 잡힌 submitted) */
+function eduIsPlan(x, k) {
+  if (!x || x.status === 'edu_cancel' || x.status === 'edu_ing') { return false; }
+  if (x.status !== 'edu_plan' && x.status !== 'submitted') { return false; }
+  return !eduIsNow(x, k);
+}
+function eduIsCancel(x) { return !!x && x.status === 'edu_cancel'; }
+function eduNowList(k) {
+  var d = k || todayKey();
+  return eduRows().filter(function (x) { return eduIsNow(x, d); });
+}
+function eduPlanList(k) {
+  var d = k || todayKey();
+  return eduRows().filter(function (x) { return eduIsPlan(x, d); })
+    .sort(function (a, b) {
+      var fa = eduDateOf(a.edu_date) || '9999-99-99';
+      var fb = eduDateOf(b.edu_date) || '9999-99-99';
+      if (fa !== fb) { return fa < fb ? -1 : 1; }
+      return String(a.name || '').localeCompare(String(b.name || ''), 'ko');
+    });
+}
+function eduCancelList() { return eduRows().filter(eduIsCancel); }
+/* 날짜 d 에 교육 일정이 걸린 사람
+   · 한양교육일 ~ 홍채등록일 사이면 그 날짜
+   · 한쪽 날짜만 있으면 그 날짜와 같은 날만 (열린 구간으로 보면 엉뚱한 날짜까지 걸린다) */
+function eduOnDate(x, d) {
+  if (!x || x.status === 'edu_cancel') { return false; }
+  var from = eduDateOf(x.edu_date);
+  var to = eduDateOf(x.iris_date);
+  if (!from && !to) { return false; }
+  if (!from) { return to === d; }
+  if (!to) { return from === d; }
+  return from <= d && d <= to;
+}
+function eduOnDateList(d) { return eduRows().filter(function (x) { return eduOnDate(x, d); }); }
+/* 교육 인원 이름 (교육 중 · 교육예정 · 교육 취소) — 현장 총원에서 빼기 위해 */
+function eduOffsiteNames() {
+  var out = {};
+  eduRows().forEach(function (x) {
+    if (x.status === 'edu_plan' || x.status === 'edu_ing' || x.status === 'edu_cancel') {
+      var k = eduKey(x.name);
+      if (k) { out[k] = true; }
+    }
+  });
+  return out;
+}
+/* 현장 인원 = 재직자 - 교육 인원 (이름이 같은 사람) */
+function onsitePeople() {
+  var ex = eduOffsiteNames();
+  var keys = Object.keys(ex);
+  if (!keys.length) { return activePeople(); }
+  return activePeople().filter(function (p) { return !ex[eduKey(p.name)]; });
+}
+function eduOffsiteWorkers() {
+  var ex = eduOffsiteNames();
+  return activePeople().filter(function (p) { return !!ex[eduKey(p.name)]; });
+}
+function eduRangeText(x) {
+  var f = eduDateOf(x && x.edu_date);
+  var t = eduDateOf(x && x.iris_date);
+  if (!f && !t) { return '일정 미정'; }
+  return (f ? shortDate(f) : '?') + ' ~ ' + (t ? shortDate(t) : '홍채 미정');
+}
 function resignedPeople() { return state.people.filter(function (p) { return p.status === 'resigned'; }); }
 function teamMembers(tid) {
   if (!tid) { return []; }

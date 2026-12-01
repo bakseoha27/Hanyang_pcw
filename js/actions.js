@@ -1256,6 +1256,35 @@ var ACTIONS = {
     state.ui.hcDate = todayKey();
     render();
   },
+  /* 🎓 교육예정 날짜 보기 (v31) */
+  eduPlanToday: function () {
+    state.ui.eduPlanDate = todayKey();
+    render();
+  },
+  eduPlanAll: function () {
+    state.ui.eduPlanDate = '';
+    render();
+  },
+  eduMoreNow: function () {
+    state.ui.eduMoreNow = !state.ui.eduMoreNow;
+    render();
+  },
+  eduMorePlan: function () {
+    state.ui.eduMorePlan = !state.ui.eduMorePlan;
+    render();
+  },
+  eduCancels: function () {
+    var list = eduCancelList();
+    if (!list.length) { toast('교육 취소 인원이 없습니다.'); return; }
+    openSheet('교육 취소 ' + list.length + '명',
+      '<div class="hint">서류는 그대로 보관하고 상태만 <b>교육 취소</b>로 남긴 사람입니다.</div>' +
+      '<div class="hc-list">' + list.map(function (x) {
+        return '<div class="p-row edu-row"><span class="av">' + esc(String(x.name || '').slice(0, 1)) + '</span>' +
+          '<span class="p-main"><span class="p-name">' + esc(x.name) + ' ' + eduBadge(x) + '</span>' +
+          '<span class="p-sub">' + esc(x.vendor || '') + (x.vendor ? ' · ' : '') + '교육 ' + esc(eduRangeText(x)) + '</span></span></div>';
+      }).join('') + '</div>',
+      '<button class="btn btn-ghost" data-act="closeSheet">닫기</button>');
+  },
   hcMonth: function (el) {
     var mk = String((el && el.getAttribute('data-date')) || hcDateKey()).slice(0, 7);
     state.ui.hcMonth = mk;
@@ -3631,6 +3660,11 @@ function onChange(e) {
     syncBulkUI();
   }
   if (el.id === 'bulkDate') { state.ui.bulkDate = el.value || todayKey(); }
+  if (el.id === 'eduDate') {
+    state.ui.eduPlanDate = /^\d{4}-\d{2}-\d{2}$/.test(String(el.value || '')) ? el.value : '';
+    render();
+    return;
+  }
   if (el.id === 'bulkGsSel') {
     var cust = $('#bulkCustom');
     if (cust) { cust.classList.toggle('hide', el.value !== 'custom'); }
