@@ -155,10 +155,10 @@ textarea,.field textarea{height:auto;}
 .cert-status .csep{color:#C7D2E8;font-weight:900;margin:0 1px;}
 .cert-status .cnum{color:#1D4ED8;}
 .cert-btn .cert-dots{display:inline-flex;align-items:center;gap:3px;}
-/* 자격 색 점 (범례) */
-.cdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--cc,#98A2B3);
-  flex:0 0 auto;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14);}
-.cert-btn.on .cdot{width:8px;height:8px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35);}
+/* 자격 색 점 (범례) — 파스텔이라 흰 배경에서도 보이게 얇은 테두리 */
+.cdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--cc,#C7D2FE);
+  flex:0 0 auto;box-shadow:inset 0 0 0 1px rgba(15,23,42,.22);}
+.cert-btn.on .cdot{width:8px;height:8px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.55);}
 .cert-clr{font-size:11px;font-weight:900;color:#667085;background:#F2F4F7;border-radius:9px;padding:5px 9px;letter-spacing:-.2px;}
 .cert-clr:active{background:#E4E8F0;}
 .cert-panel{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;padding:10px;border-radius:14px;
@@ -166,21 +166,25 @@ textarea,.field textarea{height:auto;}
 .cert-opt{display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border-radius:999px;background:#fff;
   color:#344054;font-size:12px;font-weight:800;letter-spacing:-.3px;box-shadow:inset 0 0 0 1px var(--line);}
 .cert-opt b{font-size:11px;font-weight:900;color:#98A2B3;}
-.cert-opt.on{background:var(--cc,#14213D);color:#fff;font-weight:900;box-shadow:none;}
-.cert-opt.on b{color:rgba(255,255,255,.86);}
-.cert-opt.on .cdot{background:#fff;box-shadow:none;}
-.cert-opt.all.on{background:var(--navy);}
+.cert-opt.on{background:var(--cc,#FBCFE8);color:var(--ci,#1E293B);font-weight:900;
+  box-shadow:inset 0 0 0 1.5px var(--ce,#F472B6);}
+.cert-opt.on b{color:var(--ci,#1E293B);opacity:.62;}
+.cert-opt.on .cdot{background:var(--ci,#1E293B);box-shadow:none;}
+.cert-opt.all.on{background:var(--navy);color:#fff;box-shadow:none;}
+.cert-opt.all.on b{color:rgba(255,255,255,.86);}
 .cert-hint{margin-top:6px;font-size:10.5px;font-weight:700;color:#98A2B3;letter-spacing:-.2px;line-height:1.5;}
-/* 자격 필터가 걸렸을 때 조원 칩 — 보유자는 자격 고유의 진한 색으로 채우고, 나머지는 흐리게.
-   2~3개 중복 보유는 배경을 색 띠로 나누고(이음선은 진한 남색), 반장은 흰 안쪽 테두리로 구분 */
+/* 자격 필터가 걸렸을 때 조원 칩 — 보유자는 자격의 파스텔 색으로 채우고, 나머지는 흐리게.
+   2~3개 중복 보유는 배경을 색 띠로 나누고(이음선은 2px 남짓 흰 선),
+   반장은 진한 네이비 테두리 + 굵은 이름으로 구분 (2026-12-01 · v36 파스텔) */
 .chip{transition:opacity .15s ease;}
 .chips .chip.cert-dim{opacity:.34;}
-.chips .chip.cert-hold{color:#fff;font-weight:900;opacity:1;border:0;
-  text-shadow:0 1px 2px rgba(0,0,0,.45);
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);}
-.chips .chip.cert-hold i{color:rgba(255,255,255,.82);text-shadow:none;}
-.chips .chip.cert-hold.cert-multi{letter-spacing:-.2px;}
-.chips .chip.cert-hold.cert-lead{box-shadow:inset 0 0 0 2px #fff, inset 0 0 0 3px rgba(0,0,0,.18);}
+.chips .chip.cert-hold{color:var(--ci,#1E293B);font-weight:900;opacity:1;border:0;text-shadow:none;
+  box-shadow:inset 0 0 0 1.5px var(--ce,#FFFFFF), 0 0 0 1px rgba(15,23,42,.06);}
+.chips .chip.cert-hold i{color:inherit;opacity:.5;text-shadow:none;}
+.chips .chip.cert-hold.cert-multi{letter-spacing:-.2px;color:#1E293B;
+  box-shadow:inset 0 0 0 1px rgba(15,23,42,.10);}
+.chips .chip.cert-hold.cert-lead{color:var(--ci,#0F172A);font-weight:900;
+  box-shadow:inset 0 0 0 2px #0F172A, 0 0 0 1px rgba(15,23,42,.10);}
 .av{
   width:38px;height:38px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
   background:#EAEFFA;color:#31538F;font-weight:900;font-size:15px;flex:0 0 auto;

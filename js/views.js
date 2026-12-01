@@ -2303,7 +2303,7 @@ function dashRolePanelHTML() {
 /* ---------------- 팀·조 편성 ---------------- */
 /* 자격 필터 — [자격] 버튼 + 선택 패널 (관리자·팀장 공통 · 단가와 무관) */
 function certDot(name, cls) {
-  return '<i class="cdot' + (cls ? ' ' + cls : '') + '" style="background:' + certColor(name) + '"></i>';
+  return '<i class="cdot' + (cls ? ' ' + cls : '') + '" style="--cc:' + certColor(name) + '"></i>';
 }
 function certSelAnyCount() {
   var sel = certSelList();
@@ -2329,12 +2329,13 @@ function certFilterHTML() {
     '<button class="cert-opt all' + (sel.length ? '' : ' on') + '" data-act="certSet" data-cert="">전체</button>' +
     names.map(function (n) {
       var on = sel.indexOf(n) >= 0;
+      var tn = certTone(n);
       return '<button class="cert-opt' + (on ? ' on' : '') + '" data-act="certSet" data-cert="' + esc(n) + '"' +
-        ' style="--cc:' + certColor(n) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        ' style="--cc:' + tn.bg + ';--ci:' + tn.ink + ';--ce:' + tn.edge + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
         certDot(n) + esc(n) + ' <b>' + certHolders(n).length + '</b></button>';
     }).join('') +
     '</div>' +
-    '<div class="cert-hint">자격을 <b>여러 개</b> 고를 수 있어요(최대 ' + CERT_SEL_MAX + '개) · 1개 보유는 그 색으로, 2~3개 중복은 칩을 색으로 나눠 표시 · 흰 테두리 = 반장 · 만료된 자격은 보유로 치지 않아요</div>';
+    '<div class="cert-hint">자격을 <b>여러 개</b> 고를 수 있어요(최대 ' + CERT_SEL_MAX + '개) · 1개 보유는 그 파스텔 색으로, 2~3개 중복은 칩을 색 띠로 나눠 표시 · 진한 남색 테두리 = 반장 · 만료된 자격은 보유로 치지 않아요</div>';
 }
 /* 팀·조 카드 왼쪽 원형 배지 — 반장 이니셜 대신 그 조의 총 인원수 (2026-12-01) */
 function teamCountBadge(n) {
@@ -2350,8 +2351,12 @@ function memberChipHTML(m, sel) {
   var style = '';
   if (list.length) {
     if (held.length) {
-      cls += ' cert-hold' + (held.length > 1 ? ' cert-multi' : '') + (m.role === 'leader' ? ' cert-lead' : '');
-      style = ' style="background:' + certChipBg(held.map(certColor)) + '"';
+      var tones = held.map(certTone);
+      var multi = tones.length > 1;
+      cls += ' cert-hold' + (multi ? ' cert-multi' : '') + (m.role === 'leader' ? ' cert-lead' : '');
+      style = ' style="--ci:' + (multi ? CERT_INK_MULTI : tones[0].ink) + ';--ce:' +
+        (multi ? '#FFFFFF' : tones[0].edge) + ';background:' +
+        certChipBg(tones.map(function (t) { return t.bg; })) + '"';
     } else {
       cls += ' cert-dim';
     }

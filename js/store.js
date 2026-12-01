@@ -969,23 +969,36 @@ function certHolders(name) {
   return activePeople().filter(function (p) { return certHeldOf(p, name); });
 }
 /* ---------- 자격 색 (팀·조 [🏷 자격] 다중 선택) ----------
-   · 자격마다 고유한 진한 색 — 흰 글씨가 어디서나 읽히도록 700~800 톤만 쓴다
+   · 자격마다 고유한 파스텔 색 — 칩 배경은 부드러운 파스텔(bg), 글씨는 그 톤의 진한 잉크(ink),
+     칩 외곽선은 한 톤 진한 파스텔(edge). 흰 글씨·그림자 없이 깨끗하게 읽힌다 (2026-12-01 · v36)
    · 한 사람이 선택 자격 1개 보유 → 그 색으로 칩을 채우고,
-     2~3개 중복 보유 → 칩 배경을 색 띠로 나눠(이음선은 진한 남색) 한눈에 보이게 한다 */
+     2~3개 중복 보유 → 칩 배경을 색 띠로 나눠(이음선은 2px 남짓 흰 선) 한눈에 보이게 한다 */
 var CERT_SEL_MAX = 3;
-var CERT_COLORS = {
-  'T/L': '#BE123C',        /* 진한 로즈 */
-  'TBM 리더': '#1D4ED8',   /* 진한 파랑 */
-  '유도원': '#047857',     /* 에메랄드 */
-  '생명줄': '#B45309',     /* 앰버(진한) */
-  '신호수': '#6D28D9'      /* 보라 */
+var CERT_TONES = {
+  'T/L':      { bg: '#FBCFE8', ink: '#9D174D', edge: '#F472B6' },  /* 파스텔 로즈 */
+  'TBM 리더': { bg: '#BFDBFE', ink: '#1E40AF', edge: '#93C5FD' },  /* 파스텔 스카이 */
+  '유도원':   { bg: '#A7F3D0', ink: '#065F46', edge: '#6EE7B7' },  /* 파스텔 민트 */
+  '생명줄':   { bg: '#FDE68A', ink: '#92400E', edge: '#FCD34D' },  /* 파스텔 앰버 */
+  '신호수':   { bg: '#DDD6FE', ink: '#5B21B6', edge: '#C4B5FD' }   /* 파스텔 라벤더 */
 };
-var CERT_COLORS_MORE = ['#0F766E', '#9D174D', '#4D7C0F', '#4338CA', '#C2410C', '#7E22CE'];
-function certColor(name) {
-  if (CERT_COLORS[name]) { return CERT_COLORS[name]; }
+var CERT_TONES_MORE = [
+  { bg: '#A5F3FC', ink: '#155E75', edge: '#67E8F9' },   /* 아이스 시안 */
+  { bg: '#FED7AA', ink: '#9A3412', edge: '#FDBA74' },   /* 코랄 피치 */
+  { bg: '#D9F99D', ink: '#3F6212', edge: '#BEF264' },   /* 라임 */
+  { bg: '#E9D5FF', ink: '#6B21A8', edge: '#D8B4FE' },   /* 라일락 */
+  { bg: '#FECACA', ink: '#991B1B', edge: '#FCA5A5' },   /* 소프트 로즈 */
+  { bg: '#C7D2FE', ink: '#3730A3', edge: '#A5B4FC' },   /* 페리윙클 */
+  { bg: '#CCFBF1', ink: '#115E59', edge: '#99F6E4' },   /* 파스텔 틸 */
+  { bg: '#E2E8F0', ink: '#334155', edge: '#CBD5E1' }    /* 소프트 그레이 */
+];
+/* 2~3색 분할 칩은 띠마다 잉크가 달라질 수 없어 공통 다크 슬레이트 글씨 */
+var CERT_INK_MULTI = '#1E293B';
+function certTone(name) {
+  if (CERT_TONES[name]) { return CERT_TONES[name]; }
   var i = certNameList().indexOf(name);
-  return CERT_COLORS_MORE[(i < 0 ? 0 : i) % CERT_COLORS_MORE.length];
+  return CERT_TONES_MORE[(i < 0 ? 0 : i) % CERT_TONES_MORE.length];
 }
+function certColor(name) { return certTone(name).bg; }
 /* 지금 고른 자격 목록 (고른 순서 유지) */
 function certSelList() {
   return (state.ui && state.ui.certSel) ? state.ui.certSel.filter(Boolean) : [];
@@ -994,12 +1007,12 @@ function certSelList() {
 function certHeldIn(p, sel) {
   return (sel || []).filter(function (n) { return certHeldOf(p, n); });
 }
-/* 색 띠 배경 — 1개는 단색, 2~3개는 칩을 색으로 나눔 (이음선 2% 남색) */
-var CERT_SEAM = '#0B1220';
+/* 색 띠 배경 — 1개는 단색, 2~3개는 칩을 파스텔 색으로 나눔 (이음선은 얇은 흰 선) */
+var CERT_SEAM = '#FFFFFF';
 function certChipBg(cols) {
   if (!cols || !cols.length) { return ''; }
   if (cols.length === 1) { return cols[0]; }
-  var n = cols.length, step = 100 / n, seam = 2.4, pos = 0, out = [];
+  var n = cols.length, step = 100 / n, seam = 3, pos = 0, out = [];
   for (var i = 0; i < n; i++) {
     var band = step - (i < n - 1 ? seam : 0);
     out.push(cols[i] + ' ' + pos.toFixed(1) + '%', cols[i] + ' ' + (pos + band).toFixed(1) + '%');
