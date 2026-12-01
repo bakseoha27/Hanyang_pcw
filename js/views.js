@@ -605,6 +605,7 @@ function openLeaveDateEdit(l, p, src) {
   var body = '<div class="muted" style="margin:-4px 0 8px">' + esc(p.name) + ' 님 · 지금 <b>' + longDate(l.date) + '</b> · ' +
     esc(l.reason || '사유 없음') + ' · <span class="badge ' + leaveBadgeCls(st) + '">' + leaveStatusLabel(st) + '</span></div>' +
     '<label class="field"><span>바꿀 휴무 날짜</span><input type="date" id="lvd_date" value="' + esc(l.date) + '"></label>' +
+    '<div id="lvd_warn"></div>' +
     '<div class="pf-presets">' +
     '<button class="chip" data-act="leaveDateQuick" data-d="-1">어제</button>' +
     '<button class="chip" data-act="leaveDateQuick" data-d="0">오늘</button>' +
@@ -612,8 +613,7 @@ function openLeaveDateEdit(l, p, src) {
     '<button class="chip" data-act="leaveDateQuick" data-d="2">모레</button>' +
     '</div>' +
     '<div class="hint">저장하면 <b>바꾼 날짜는 휴무(0공수)</b>, 원래 날짜는 <b>휴무가 풀립니다.</b><br>' +
-    '사유·보고 대상·승인 상태는 그대로 두고 날짜만 바꿉니다. 휴무 알림은 새로 가지 않습니다.</div>' +
-    '<div id="lvd_warn"></div>';
+    '사유·보고 대상·승인 상태는 그대로 두고 날짜만 바꿉니다. 휴무 알림은 새로 가지 않습니다.</div>';
   openSheet('휴무 날짜 수정', body,
     '<button class="btn btn-ghost" data-act="' + (src === 'mgr' ? 'leaveDateBack' : 'closeSheet') + '">취소</button>' +
     '<button class="btn btn-primary" data-act="leaveDateSave" data-id="' + l.id + '" data-src="' + esc(src || 'mgr') + '">날짜 저장</button>');
