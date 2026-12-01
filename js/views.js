@@ -2323,6 +2323,12 @@ function certFilterHTML() {
     '</div>' +
     '<div class="cert-hint">자격을 고르면 보유자는 진하게, 나머지는 흐리게 표시됩니다 · 만료된 자격은 보유로 치지 않아요</div>';
 }
+/* 팀·조 카드 왼쪽 원형 배지 — 반장 이니셜 대신 그 조의 총 인원수 (2026-12-01) */
+function teamCountBadge(n) {
+  var s = String(n);
+  return '<span class="av team-cnt' + (s.length > 2 ? ' narrow' : '') + '" title="총 ' + s + '명" aria-label="총 ' + s + '명">' +
+    '<b>' + s + '</b><i>명</i></span>';
+}
 function memberChipHTML(m, cf) {
   var hold = cf ? certHeldOf(m, cf) : null;
   var cls = 'chip' + (m.role === 'leader' ? ' leader' : '') +
@@ -2361,7 +2367,7 @@ function adminTeams() {
     if (isAdminView()) { sub += ' · 평균 ' + won(avgOf(mem)) + '원'; }
     return '<div class="card team-card" data-teamcard="1" data-teamid="' + t.id + '">' +
       '<div class="card-head" style="margin-bottom:6px">' +
-      '<div class="row gap8">' + (leader ? '<span class="av">' + esc(leader.name.slice(0, 1)) + '</span>' : '<span class="av">?</span>') +
+      '<div class="row gap8">' + teamCountBadge(mem.length) +
       '<div><div class="team-name">' + esc(t.name) + '</div>' +
       '<div class="team-sub" data-teamsub="1">' + sub + '</div></div></div>' +
       '<span class="badge ' + (rep ? 'b-ok' : 'b-warn') + '">' + (rep ? '일보 제출' : '일보 미제출') + '</span>' +

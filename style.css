@@ -173,6 +173,12 @@ textarea,.field textarea{height:auto;}
 }
 .av.lg{width:48px;height:48px;font-size:19px;}
 .av.green{background:var(--green-soft);color:#027A48;}
+/* 팀·조 카드 왼쪽 원 — 반장 이니셜 대신 그 조 총 인원수 */
+.av.team-cnt{gap:1px;padding-bottom:1px;letter-spacing:-.6px;}
+.av.team-cnt b{font-size:15px;font-weight:900;line-height:1;}
+.av.team-cnt i{font-style:normal;font-size:10px;font-weight:800;opacity:.7;letter-spacing:0;align-self:center;margin-top:2px;}
+.av.team-cnt.narrow b{font-size:12.5px;letter-spacing:-1px;}
+.av.team-cnt.narrow i{margin-top:2px;}
 .badge{display:inline-block;font-size:10.5px;font-weight:900;padding:3px 7px;border-radius:7px;letter-spacing:-.2px;}
 .b-work{background:var(--green-soft);color:#027A48;}
 .b-out{background:#EFF2F7;color:#475467;}
