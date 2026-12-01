@@ -2022,27 +2022,36 @@ var ACTIONS = {
   /* ----- 팀·조 자격 필터 : [🏷 자격] 열기/닫기 · 자격 선택 · 해제 ----- */
   certToggle: function () {
     if (!canManage()) { return; }
-    if (state.ui.certPanel) {
-      /* 열린 상태에서 다시 누르면 닫고, 자격이 걸려 있었으면 원래대로 복귀 */
-      state.ui.certPanel = false;
-      if (state.ui.certFilter) { state.ui.certFilter = ''; }
-    } else {
-      state.ui.certPanel = true;
-    }
+    /* 패널을 닫아도 고른 자격의 색은 그대로 남아 칩을 가리지 않는다 (해제 버튼으로만 풀림) */
+    state.ui.certPanel = !state.ui.certPanel;
     render();
   },
   certSet: function (el) {
     if (!canManage()) { return; }
     var name = el.getAttribute('data-cert') || '';
-    if (name && name === (state.ui.certFilter || '')) { name = ''; }   /* 같은 자격을 다시 누르면 해제 */
-    state.ui.certFilter = name;
-    state.ui.certPanel = true;
+    var sel = certSelList().slice();
+    if (!name) {
+      sel = [];                                    /* 전체 = 선택 해제 */
+    } else {
+      var i = sel.indexOf(name);
+      if (i >= 0) {
+        sel.splice(i, 1);                          /* 같은 자격을 다시 누르면 해제 */
+      } else {
+        if (sel.length >= CERT_SEL_MAX) { toast('자격은 <b>' + CERT_SEL_MAX + '개까지</b> 함께 볼 수 있어요'); return; }
+        sel.push(name);
+      }
+    }
+    state.ui.certSel = sel;
     render();
-    if (name) { toast('<b>' + esc(name) + '</b> 보유 <b>' + certHolders(name).length + '명</b>을 진하게 표시했어요'); }
+    if (sel.length) {
+      var dup = activePeople().filter(function (p) { return certHeldIn(p, sel).length > 1; }).length;
+      toast('<b>' + sel.map(esc).join(' · ') + '</b> 보유 <b>' + certSelAnyCount() + '명</b>' +
+        (dup ? ' · 중복 <b>' + dup + '명</b>' : '') + '을 색으로 표시했어요');
+    }
   },
   certClear: function () {
     if (!canManage()) { return; }
-    state.ui.certFilter = '';
+    state.ui.certSel = [];
     render();
   },
   /* 공수 일괄 적용 : 전체 선택 / 선택 해제 (지금 화면에 보이는 인원 기준) */

@@ -488,7 +488,8 @@ function buildState(d) {
     toolFilter: ui.toolFilter || 'all',
     bulkDate: ui.bulkDate || todayKey(),
     bulkOpen: !!ui.bulkOpen,
-    certFilter: ui.certFilter || '',
+    certSel: (Array.isArray(ui.certSel) ? ui.certSel : (ui.certFilter ? [ui.certFilter] : []))
+      .filter(function (n) { return !!n; }).slice(0, CERT_SEL_MAX),
     certPanel: !!ui.certPanel,
     dashRoleFilter: Array.isArray(ui.dashRoleFilter) ? ui.dashRoleFilter : [],
     dashRolePanel: !!ui.dashRolePanel,
@@ -966,6 +967,49 @@ function certNameList() {
 function certHolders(name) {
   if (!name) { return []; }
   return activePeople().filter(function (p) { return certHeldOf(p, name); });
+}
+/* ---------- 자격 색 (팀·조 [🏷 자격] 다중 선택) ----------
+   · 자격마다 고유한 진한 색 — 흰 글씨가 어디서나 읽히도록 700~800 톤만 쓴다
+   · 한 사람이 선택 자격 1개 보유 → 그 색으로 칩을 채우고,
+     2~3개 중복 보유 → 칩 배경을 색 띠로 나눠(이음선은 진한 남색) 한눈에 보이게 한다 */
+var CERT_SEL_MAX = 3;
+var CERT_COLORS = {
+  'T/L': '#BE123C',        /* 진한 로즈 */
+  'TBM 리더': '#1D4ED8',   /* 진한 파랑 */
+  '유도원': '#047857',     /* 에메랄드 */
+  '생명줄': '#B45309',     /* 앰버(진한) */
+  '신호수': '#6D28D9'      /* 보라 */
+};
+var CERT_COLORS_MORE = ['#0F766E', '#9D174D', '#4D7C0F', '#4338CA', '#C2410C', '#7E22CE'];
+function certColor(name) {
+  if (CERT_COLORS[name]) { return CERT_COLORS[name]; }
+  var i = certNameList().indexOf(name);
+  return CERT_COLORS_MORE[(i < 0 ? 0 : i) % CERT_COLORS_MORE.length];
+}
+/* 지금 고른 자격 목록 (고른 순서 유지) */
+function certSelList() {
+  return (state.ui && state.ui.certSel) ? state.ui.certSel.filter(Boolean) : [];
+}
+/* 그 사람이 고른 자격 중 보유한 것만 (고른 순서대로) */
+function certHeldIn(p, sel) {
+  return (sel || []).filter(function (n) { return certHeldOf(p, n); });
+}
+/* 색 띠 배경 — 1개는 단색, 2~3개는 칩을 색으로 나눔 (이음선 2% 남색) */
+var CERT_SEAM = '#0B1220';
+function certChipBg(cols) {
+  if (!cols || !cols.length) { return ''; }
+  if (cols.length === 1) { return cols[0]; }
+  var n = cols.length, step = 100 / n, seam = 2.4, pos = 0, out = [];
+  for (var i = 0; i < n; i++) {
+    var band = step - (i < n - 1 ? seam : 0);
+    out.push(cols[i] + ' ' + pos.toFixed(1) + '%', cols[i] + ' ' + (pos + band).toFixed(1) + '%');
+    pos += band;
+    if (i < n - 1) {
+      out.push(CERT_SEAM + ' ' + pos.toFixed(1) + '%', CERT_SEAM + ' ' + (pos + seam).toFixed(1) + '%');
+      pos += seam;
+    }
+  }
+  return 'linear-gradient(96deg,' + out.join(',') + ')';   /* 두 위치 표기(0% 0%)는 옛 웹뷰 호환을 위해 풀어 씀 */
 }
 /* 직종별 인원 표기 — 배관공·용접공·보통인부는 0명이어도 항상, 품질관리자·기타 직종은 1명 이상일 때만 */
 function jobCountIn(list, job) {

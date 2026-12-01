@@ -2302,26 +2302,39 @@ function dashRolePanelHTML() {
 
 /* ---------------- 팀·조 편성 ---------------- */
 /* 자격 필터 — [자격] 버튼 + 선택 패널 (관리자·팀장 공통 · 단가와 무관) */
+function certDot(name, cls) {
+  return '<i class="cdot' + (cls ? ' ' + cls : '') + '" style="background:' + certColor(name) + '"></i>';
+}
+function certSelAnyCount() {
+  var sel = certSelList();
+  if (!sel.length) { return 0; }
+  return activePeople().filter(function (p) { return certHeldIn(p, sel).length > 0; }).length;
+}
 function certFilterHTML() {
-  var cf = state.ui.certFilter || '';
+  var sel = certSelList();
   var open = !!state.ui.certPanel;
   var names = certNameList();
-  var bar = '<div class="cert-bar' + (cf ? ' on' : '') + '">' +
-    '<button class="cert-btn' + (cf ? ' on' : '') + '" data-act="certToggle" aria-expanded="' + (open ? 'true' : 'false') + '">' +
-    '🏷 자격' + (cf ? ' <b>' + esc(cf) + '</b>' : '') +
+  var dots = sel.map(function (n) { return certDot(n); }).join('');
+  var bar = '<div class="cert-bar' + (sel.length ? ' on' : '') + '">' +
+    '<button class="cert-btn' + (sel.length ? ' on' : '') + '" data-act="certToggle" aria-expanded="' + (open ? 'true' : 'false') + '">' +
+    '🏷 자격' + (sel.length ? ' <b class="cert-dots">' + dots + '</b>' : '') +
     ' <span class="cb-car">' + (open ? '▴' : '▾') + '</span></button>' +
-    (cf ? '<span class="cert-status" data-certstatus="1">' + esc(cf) + ' 보유 <b>' + certHolders(cf).length + '명</b></span>' +
+    (sel.length ? '<span class="cert-status" data-certstatus="1">' +
+      sel.map(function (n) { return certDot(n) + '<b>' + esc(n) + '</b>'; }).join('<span class="csep">·</span>') +
+      ' <b class="cnum">' + certSelAnyCount() + '명</b></span>' +
       '<button class="cert-clr" data-act="certClear">해제</button>' : '') +
     '</div>';
   if (!open) { return bar; }
   return bar + '<div class="cert-panel" data-certpanel="1">' +
-    '<button class="cert-opt all' + (cf ? '' : ' on') + '" data-act="certSet" data-cert="">전체</button>' +
+    '<button class="cert-opt all' + (sel.length ? '' : ' on') + '" data-act="certSet" data-cert="">전체</button>' +
     names.map(function (n) {
-      return '<button class="cert-opt' + (cf === n ? ' on' : '') + '" data-act="certSet" data-cert="' + esc(n) + '">' +
-        esc(n) + ' <b>' + certHolders(n).length + '</b></button>';
+      var on = sel.indexOf(n) >= 0;
+      return '<button class="cert-opt' + (on ? ' on' : '') + '" data-act="certSet" data-cert="' + esc(n) + '"' +
+        ' style="--cc:' + certColor(n) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        certDot(n) + esc(n) + ' <b>' + certHolders(n).length + '</b></button>';
     }).join('') +
     '</div>' +
-    '<div class="cert-hint">자격을 고르면 보유자는 진하게, 나머지는 흐리게 표시됩니다 · 만료된 자격은 보유로 치지 않아요</div>';
+    '<div class="cert-hint">자격을 <b>여러 개</b> 고를 수 있어요(최대 ' + CERT_SEL_MAX + '개) · 1개 보유는 그 색으로, 2~3개 중복은 칩을 색으로 나눠 표시 · 흰 테두리 = 반장 · 만료된 자격은 보유로 치지 않아요</div>';
 }
 /* 팀·조 카드 왼쪽 원형 배지 — 반장 이니셜 대신 그 조의 총 인원수 (2026-12-01) */
 function teamCountBadge(n) {
@@ -2329,12 +2342,25 @@ function teamCountBadge(n) {
   return '<span class="av team-cnt' + (s.length > 2 ? ' narrow' : '') + '" title="총 ' + s + '명" aria-label="총 ' + s + '명">' +
     '<b>' + s + '</b><i>명</i></span>';
 }
-function memberChipHTML(m, cf) {
-  var hold = cf ? certHeldOf(m, cf) : null;
-  var cls = 'chip' + (m.role === 'leader' ? ' leader' : '') +
-    (hold === null ? '' : (hold ? ' cert-hold' : ' cert-dim'));
-  return '<button class="' + cls + '" data-act="moveMember" data-id="' + m.id + '" data-name="' + esc(m.name) + '"' +
-    (hold === null ? '' : ' data-hold="' + (hold ? '1' : '0') + '"') + '>' + esc(m.name) + ' <i>⇄</i></button>';
+/* 조원 칩 — 고른 자격을 1개 보유하면 그 자격 색, 2~3개 중복이면 색 띠로 나눔 */
+function memberChipHTML(m, sel) {
+  var list = sel || certSelList();
+  var held = certHeldIn(m, list);
+  var cls = 'chip' + (m.role === 'leader' ? ' leader' : '');
+  var style = '';
+  if (list.length) {
+    if (held.length) {
+      cls += ' cert-hold' + (held.length > 1 ? ' cert-multi' : '') + (m.role === 'leader' ? ' cert-lead' : '');
+      style = ' style="background:' + certChipBg(held.map(certColor)) + '"';
+    } else {
+      cls += ' cert-dim';
+    }
+  }
+  var tip = held.length ? held.join(' · ') : '';
+  return '<button class="' + cls + '"' + style + ' data-act="moveMember" data-id="' + m.id + '" data-name="' + esc(m.name) + '"' +
+    (list.length ? ' data-hold="' + (held.length ? '1' : '0') + '"' : '') +
+    (tip ? ' title="' + esc((m.role === 'leader' ? '반장 · ' : '') + tip) + '"' : '') +
+    '>' + esc(m.name) + ' <i>⇄</i></button>';
 }
 function adminTeams() {
   var ps = activePeople();
@@ -2357,13 +2383,21 @@ function adminTeams() {
     '<div class="muted" style="font-size:11.5px"><span data-count="teams">' + ps.length + '명</span></div>' +
     '</div>';
 
-  var cf = state.ui.certFilter || '';
+  var sel = certSelList();
   var cards = state.teams.map(function (t) {
     var mem = teamMembers(t.id);
     var leader = leaderOf(t.id);
     var rep = findReport(t.id, todayKey());
     var sub = '반장 ' + (leader ? esc(leader.name) : '미지정') + ' · ' + jobBreakdownOf(mem);
-    if (cf) { sub += ' · ' + esc(cf) + ' 보유 ' + mem.filter(function (m) { return certHeldOf(m, cf); }).length + '명'; }
+    if (sel.length) {
+      /* 이 조에서 1명 이상 보유한 자격만 덧붙임 (0명까지 적으면 줄이 너무 길어짐) */
+      var cparts = sel.map(function (n) {
+        return { n: n, c: mem.filter(function (m) { return certHeldOf(m, n); }).length };
+      }).filter(function (x) { return x.c > 0; });
+      if (cparts.length) {
+        sub += ' · ' + cparts.map(function (x) { return esc(x.n) + ' ' + x.c + '명'; }).join(' · ');
+      }
+    }
     if (isAdminView()) { sub += ' · 평균 ' + won(avgOf(mem)) + '원'; }
     return '<div class="card team-card" data-teamcard="1" data-teamid="' + t.id + '">' +
       '<div class="card-head" style="margin-bottom:6px">' +
@@ -2373,7 +2407,7 @@ function adminTeams() {
       '<span class="badge ' + (rep ? 'b-ok' : 'b-warn') + '">' + (rep ? '일보 제출' : '일보 미제출') + '</span>' +
       '</div>' +
       '<div class="chips">' +
-      (mem.length ? mem.map(function (m) { return memberChipHTML(m, cf); }).join('') : '<span class="muted">조원이 없습니다</span>') +
+      (mem.length ? mem.map(function (m) { return memberChipHTML(m, sel); }).join('') : '<span class="muted">조원이 없습니다</span>') +
       '</div>' +
       '<div class="btn-row team-acts">' +
       '<button class="btn btn-line sm" data-act="changeLeader" data-team="' + t.id + '">반장 변경</button>' +
@@ -2389,7 +2423,7 @@ function adminTeams() {
     unCard = '<div class="card unassigned team-card" data-teamcard="1">' +
       '<div class="card-head"><div><div class="team-name">미배정 ' + un.length + '명</div>' +
       '<div class="team-sub">조를 지정하면 조 편성에 포함됩니다 · 가나다순</div></div><span class="badge b-warn">미배정</span></div>' +
-      '<div class="chips">' + un.map(function (m) { return memberChipHTML(m, cf); }).join('') + '</div></div>';
+      '<div class="chips">' + un.map(function (m) { return memberChipHTML(m, sel); }).join('') + '</div></div>';
   }
 
   return head +
