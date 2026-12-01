@@ -20,9 +20,9 @@
     idcard: '신분증', edu: '건설기초이수증', photo: '증명사진',
     insurance: '건강보험자격득실확인서', career: '건설경력증명서',
     health: '건강검진', opinion: '소견서', prescription: '처방전/약봉투',
-    resume: '이력서', transfer: '이관서류', sil: 'SIL No 캡쳐본'
+    resume: '이력서', transfer: '이관서류', sil: 'SIL No 캡쳐본', bank: '통장사본'
   };
-  var DOC_ORDER = ['idcard', 'edu', 'photo', 'insurance', 'career', 'health', 'opinion', 'prescription', 'resume', 'transfer', 'sil'];
+  var DOC_ORDER = ['idcard', 'edu', 'photo', 'insurance', 'career', 'bank', 'health', 'opinion', 'prescription', 'resume', 'transfer', 'sil'];
   var JOB_ROLES = ['보통인부', '배관공', '용접공', '공사', '안전', '품질'];
 
   function toast(msg, ms) {
@@ -308,7 +308,7 @@
   }
 
   function upRows(r) {
-    var types = ['idcard', 'edu', 'photo', 'insurance', 'career', 'health', 'opinion', 'prescription', 'resume', 'transfer', 'sil'];
+    var types = ['idcard', 'edu', 'photo', 'insurance', 'career', 'bank', 'health', 'opinion', 'prescription', 'resume', 'transfer', 'sil'];
     return '<div class="editg">' + types.map(function (t) {
       return '<div class="field"><label>+' + esc(DOC_LABEL[t]) + '</label>'
         + '<button type="button" class="btn ghost sm" data-up="' + t + '" style="height:36px;font-size:12px">파일 선택</button></div>';
@@ -384,6 +384,15 @@
         + '</div>';
     }
 
+    h += '<div class="dsec"><h4>공무팀 · 중원) 연명부</h4><div class="kv2">'
+      + fieldRow('은행', r.bank_name)
+      + fieldRow('예금주', r.bank_holder || r.name)
+      + fieldRow('계좌번호', r.bank_account)
+      + fieldRow('실단가', (r.wage ? Number(digits(r.wage)).toLocaleString('ko-KR') + '원' : ''))
+      + fieldRow('입사일', ymd(r.hire_date))
+      + fieldRow('소속팀', r.team || '김영덕팀')
+      + '</div><p class="hint2">여기 적은 값이 공무팀 서류의 <b>중원) 연명부 양식</b>에 그대로 들어갑니다. 통장사본 사진을 보고 은행·계좌번호를 적어 주세요.</p></div>';
+
     h += '<div class="dsec"><h4>서류 (' + fileList(r).length + '개)</h4>' + fileRows(r) + '</div>';
 
     h += '<div class="dsec"><h4>항목 수정</h4><div class="editg">'
@@ -400,6 +409,12 @@
       + '<div class="field"><label>TBM리더 (X 또는 날짜)</label><input type="text" data-meta="tbm_leader" value="' + esc(r.tbm_leader || '') + '" placeholder="X / 2026-01-01"></div>'
       + '<div class="field"><label>TL증</label>' + selectHtml('data-meta="tl_cert"', ['', 'O', 'X'], String(r.tl_cert || '') === 'X' ? 'X' : (r.tl_cert ? 'O' : '')) + '</div>'
       + '<div class="field"><label>건설기초이수증 취득일</label><input type="date" data-meta="safety_edu_date" value="' + esc(String(r.safety_edu_date || '').slice(0, 10)) + '"></div>'
+      + '<div class="field"><label>은행</label><input type="text" data-meta="bank_name" value="' + esc(r.bank_name || '') + '" placeholder="국민은행"></div>'
+      + '<div class="field"><label>예금주</label><input type="text" data-meta="bank_holder" value="' + esc(r.bank_holder || '') + '" placeholder="성명과 같으면 비워도 됩니다"></div>'
+      + '<div class="field"><label>계좌번호</label><input type="text" data-meta="bank_account" value="' + esc(r.bank_account || '') + '" placeholder="숫자와 -"></div>'
+      + '<div class="field"><label>실단가(원)</label><input type="tel" inputmode="numeric" data-meta="wage" value="' + esc(r.wage || '') + '" placeholder="250000"></div>'
+      + '<div class="field"><label>입사일</label><input type="date" data-meta="hire_date" value="' + esc(String(r.hire_date || '').slice(0, 10)) + '"></div>'
+      + '<div class="field"><label>소속팀</label><input type="text" data-meta="team" value="' + esc(r.team || '') + '" placeholder="김영덕팀"></div>'
       + (welder
         ? '<div class="field"><label>포탈 아이디</label><input type="text" data-meta="portal_id" value="' + esc(r.portal_id || '') + '"></div>'
           + '<div class="field"><label>포탈 비밀번호</label><input type="text" data-meta="portal_pw" value="' + esc(r.portal_pw || '') + '"></div>'
@@ -643,9 +658,18 @@
     $('#chkAll').checked = list.length > 0 && list.every(function (r) { return !!S.sel[String(r.id)]; });
   });
 
-  $('#btnZip').addEventListener('click', function () { downloadZip('full', '중원 양식 ZIP'); });
-  $('#btnListXlsx').addEventListener('click', function () { downloadZip('list', '신규자리스트 엑셀'); });
-  $('#btnIdXlsx').addEventListener('click', function () { downloadZip('idcard', '신분증·이수증 엑셀'); });
+  var ZIP_KINDS = [
+    ['btnZipAll', 'all', '일괄 알집'],
+    ['btnZipSafety', 'safety', '안전팀 서류'],
+    ['btnZipOffice', 'office', '공무팀 서류'],
+    ['btnZipFiles', 'files', '파일만'],
+    ['btnZipIdcard', 'idcard', '신분증만'],
+    ['btnZipCareer', 'career', '경력증명서만']
+  ];
+  ZIP_KINDS.forEach(function (k) {
+    var el = document.getElementById(k[0]);
+    if (el) { el.addEventListener('click', function () { downloadZip(k[1], k[2]); }); }
+  });
   $('#btnRefresh').addEventListener('click', function () { load(); toast('새로고침했습니다.'); });
 
   $('#detailBody').addEventListener('click', function (e) {
@@ -678,7 +702,7 @@
       inp.type = 'file';
       inp.accept = type === 'resume' || type === 'transfer'
         ? '.xlsx,.xls,image/*,application/pdf'
-        : ((type === 'photo' || type === 'idcard' || type === 'edu' || type === 'prescription' || type === 'sil' || type === 'insurance' || type === 'career') ? 'image/*,application/pdf' : 'application/pdf');
+        : ((type === 'photo' || type === 'idcard' || type === 'edu' || type === 'prescription' || type === 'sil' || type === 'insurance' || type === 'career' || type === 'bank') ? 'image/*,application/pdf' : 'application/pdf');
       inp.addEventListener('change', function () {
         var f = inp.files && inp.files[0];
         if (f) { uploadFor(type, f); }

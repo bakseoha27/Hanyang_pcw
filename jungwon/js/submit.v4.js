@@ -1049,6 +1049,7 @@
       case 'photo': return n + '_' + b6 + '.jpg';
       case 'insurance': return '자격득실확인서_' + n + '(' + b6 + ').' + (f.ext || 'pdf');
       case 'career': return '경력증명서_' + n + '(' + b6 + ').' + (f.ext || 'pdf');
+      case 'bank': return '통장사본_' + n + '(' + b6 + ').' + (f.ext || 'jpg');
       case 'opinion': return '소견서_' + n + '.pdf';
       case 'prescription': return '처방전 또는 약봉투_' + n + '.' + (f.ext || 'jpg');
       case 'resume': return '이력서_' + n + '.' + (f.ext || 'xlsx');
@@ -1083,6 +1084,7 @@
     else if (!state.files.photo) { problems.push(['[data-file=photo]', '증명사진을 올려 주세요.']); }
     else if (!state.files.insurance) { problems.push(['[data-file=insurance]', '건강보험자격득실확인서(PDF 또는 사진)를 올려 주세요.']); }
     else if (!state.files.career) { problems.push(['[data-file=career]', '건설경력증명서(PDF 또는 사진)를 올려 주세요.']); }
+    else if (!state.files.bank) { problems.push(['[data-file=bank]', '통장사본(사진 또는 PDF)을 올려 주세요. 입금자명이 본인 이름이어야 합니다.']); }
     else if (state.health.some(function (h) { return h.state === 'reading'; })) { problems.push(['#healthList', '검진 PDF를 읽는 중입니다. 잠시 뒤 다시 눌러 주세요.']); }
     else if (state.health.some(function (h) { return !h.date || !h.type; })) { problems.push(['#healthList', '검진일자·종류를 읽지 못한 파일이 있어요. 날짜와 종류를 골라 주세요.']); }
     else if (state.health.some(expired)) { problems.push(['#healthList', '❌ 검진일로부터 1년이 지난 서류는 사용할 수 없습니다. 최근 1년 이내 검진 결과지(PDF)를 올려 주세요.']); }

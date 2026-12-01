@@ -97,13 +97,17 @@
           <div class="s"><small>오늘 제출</small><b id="statToday" style="color:#1D4ED8">0</b></div>
         </div>
         <div class="toolbar">
-          <button class="btn grow white" id="btnZip">📦 중원 양식 ZIP 통째로 받기</button>
-          <button class="btn grow white" id="btnListXlsx">📊 신규자리스트 엑셀만</button>
-          <button class="btn grow white" id="btnIdXlsx">🪪 신분증·이수증 엑셀만</button>
+          <button class="btn grow white" id="btnZipAll">📦 일괄 알집</button>
+          <button class="btn grow white" id="btnZipSafety">🛡️ 안전팀 서류</button>
+          <button class="btn grow white" id="btnZipOffice">🏢 공무팀 서류</button>
+          <button class="btn grow white" id="btnZipFiles">📄 파일만</button>
+          <button class="btn grow white" id="btnZipIdcard">🪪 신분증만</button>
+          <button class="btn grow white" id="btnZipCareer">🗂️ 경력증명서만</button>
           <button class="btn grow white" id="btnRefresh">🔄 새로고침</button>
         </div>
       </div>
-      <p class="hint2" style="padding:0 14px 10px;margin:0">ZIP은 체크한 인원만 받습니다. 체크가 없으면 <b>보고 있는 탭 전체</b>입니다. (카톡·인앱 브라우저에서도 바로 내려받힙니다)</p>
+      <p class="hint2" style="padding:0 14px 10px;margin:0">ZIP은 체크한 인원만 받습니다. 체크가 없으면 <b>보고 있는 탭 전체</b>입니다. (카톡·인앱 브라우저에서도 바로 내려받힙니다)<br>
+        <b>안전팀 서류</b>(송다은 대리) = 신규자리스트 · 신분증+건설기초이수증 · 검진결과지 · 경력증명서 · 자격득실확인서 · 증명사진 · 용접사서류 / <b>공무팀 서류</b>(오수정 과장) = 중원) 연명부 양식 · 신분증사본 · 통장사본</p>
     </div>
 
     <div class="panel">
@@ -167,7 +171,7 @@
 
 <div id="toast"></div>
 
-<script src="js/config.js"></script>
-<script src="js/admin.v2.js"></script>
+<script src="js/config.v2.js"></script>
+<script src="js/admin.v3.js"></script>
 </body>
 </html>

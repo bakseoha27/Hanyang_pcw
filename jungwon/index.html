@@ -298,6 +298,17 @@
       </div>
 
       <div class="field">
+        <label>통장사본<span class="req">*</span></label>
+        <div class="file" data-file="bank">
+          <div class="thumb hide" data-thumb></div>
+          <div class="meta"><b>통장사본</b><small data-name>사진 또는 PDF</small></div>
+          <button type="button" class="pick" data-pick>선택</button>
+          <input type="file" accept="image/*,application/pdf">
+        </div>
+        <p class="sub">입금자명이 <b>본인 이름</b>인 통장의 앞면(은행·계좌번호·예금주)이 보이게 올려 주세요.</p>
+      </div>
+
+      <div class="field">
         <label>건강검진 결과지<span class="opt">일반 · 배치전 · 특수 · 여러 개 추가</span></label>
         <div class="hlist" id="healthList"></div>
         <input type="file" id="healthInput" accept="application/pdf" multiple hidden>
@@ -569,10 +580,10 @@
 
 <div id="toast"></div>
 
-<script src="js/config.js"></script>
+<script src="js/config.v2.js"></script>
 <script src="js/otp.js"></script>
 <script src="vendor/pdfjs/pdf.min.js"></script>
 <script src="js/exam.js"></script>
-<script src="js/submit.v3.js"></script>
+<script src="js/submit.v4.js"></script>
 </body>
 </html>
