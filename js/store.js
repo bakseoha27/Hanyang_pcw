@@ -254,6 +254,7 @@ function mapWorker(w) {
     role: w.is_leader ? 'leader' : 'worker',
     admin: !!w.is_admin,
     lifting: !!w.is_lifting,
+    excludeHeadcount: !!w.exclude_from_headcount,   /* 총원에서 제외 (2026-12-01) */
     hireDate: w.hire_date || '',
     status: w.status || 'active',
     resign: (w.status === 'resigned')
@@ -833,24 +834,48 @@ function eduOnDate(x, d) {
   return from <= d && d <= to;
 }
 function eduOnDateList(d) { return eduRows().filter(function (x) { return eduOnDate(x, d); }); }
-/* 교육 인원 이름 (교육 중 · 교육예정 · 교육 취소) — 현장 총원에서 빼기 위해 */
+/* 교육 인원 이름 (교육 중 · 교육예정 · 교육 취소 · 입사예정) — 현장 총원에서 빼기 위해
+   · onboarding_edu_roster 가 이미 교육 관련 행만 돌려주므로 이름이 있는 행은 모두 '아직 현장에 없는 사람'이다 */
 function eduOffsiteNames() {
   var out = {};
   eduRows().forEach(function (x) {
-    if (x.status === 'edu_plan' || x.status === 'edu_ing' || x.status === 'edu_cancel') {
-      var k = eduKey(x.name);
-      if (k) { out[k] = true; }
-    }
+    var k = eduKey(x.name);
+    if (k) { out[k] = true; }
   });
   return out;
 }
-/* 현장 인원 = 재직자 - 교육 인원 (이름이 같은 사람) */
-function onsitePeople() {
+/* ---------- 총원에서 빼는 사람 (2026-12-01 · v32) ----------
+   · ① 관리자가 인원 상세에서 [총원에서 제외] 를 켠 사람 (workers.exclude_from_headcount)
+   · ② 신규자 서류관리의 교육 인원 (교육중 · 교육예정 · 교육 취소) — 같은 이름
+   인원 현황 · 오늘 현황 · 교육 인원 카드가 모두 이 두 기준으로 총원·출력을 센다. */
+function headcountSplit(list) {
   var ex = eduOffsiteNames();
-  var keys = Object.keys(ex);
-  if (!keys.length) { return activePeople(); }
-  return activePeople().filter(function (p) { return !ex[eduKey(p.name)]; });
+  var inList = [], outList = [];
+  (list || []).forEach(function (p) {
+    if (!p) { return; }
+    var byAdmin = !!p.excludeHeadcount;
+    var byEdu = !!ex[eduKey(p.name)];
+    if (byAdmin || byEdu) { outList.push({ p: p, admin: byAdmin, edu: byEdu }); }
+    else { inList.push(p); }
+  });
+  return { list: inList, out: outList };
 }
+/* 총원·출력에 들어가는 사람만 */
+function headcountList(list) { return headcountSplit(list).list; }
+/* 총원에서 뺀 사람 [{p, admin, edu}] — 작은 안내 문구용 */
+function headcountOutList(list) { return headcountSplit(list).out; }
+function headcountOutNote(list) {
+  var out = headcountOutList(list);
+  if (!out.length) { return ''; }
+  var admins = out.filter(function (x) { return x.admin; }).map(function (x) { return x.p.name; });
+  var eduN = out.filter(function (x) { return x.edu; }).length;
+  var parts = [];
+  if (admins.length) { parts.push('직접 제외 ' + admins.length + '명(' + admins.join('·') + ')'); }
+  if (eduN) { parts.push('교육 인원 ' + eduN + '명'); }
+  return '총원 제외 ' + out.length + '명 · ' + parts.join(' · ');
+}
+/* 현장 인원 = 재직자 - (직접 제외 · 교육 인원) */
+function onsitePeople() { return headcountList(activePeople()); }
 function eduOffsiteWorkers() {
   var ex = eduOffsiteNames();
   return activePeople().filter(function (p) { return !!ex[eduKey(p.name)]; });

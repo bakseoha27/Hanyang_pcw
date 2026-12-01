@@ -928,6 +928,72 @@ function openLeaveProxySheet() {
 }
 
 /* =========================================================
+   🎓 교육 인원 명단 시트 (v32 · 2026-12-01)
+   카드의 두 칸(교육중 · 교육예정)을 누르면 이 시트가 열린다.
+   교육예정 시트 안에서 [오늘] · [전체 예정] · 날짜 선택 필터를 쓴다.
+   ========================================================= */
+function eduSheetPlanDate() {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(state.ui.eduPlanDate || '')) ? state.ui.eduPlanDate : '';
+}
+function eduSheetListHTML(kind) {
+  var tk = todayKey();
+  var planDate = eduSheetPlanDate();
+  var list, head, none;
+  if (kind === 'now') {
+    list = eduNowList(tk);
+    head = longDate(tk) + ' 교육 중';
+    none = '오늘 교육 중인 인원이 없습니다.';
+  } else if (kind === 'cancel') {
+    list = eduCancelList();
+    head = '교육 취소';
+    none = '교육 취소 인원이 없습니다.';
+  } else {
+    list = eduPlanList(tk);
+    if (planDate) { list = list.filter(function (x) { return eduOnDate(x, planDate); }); }
+    head = planDate ? longDate(planDate) + ' ' + wd(planDate) + '요일 교육 일정' : '전체 교육예정';
+    none = planDate ? shortDate(planDate) + ' 에 교육 일정이 걸린 인원이 없습니다.' : '교육예정 인원이 없습니다.';
+  }
+  var rows = list.length
+    ? '<div class="hc-list">' + list.map(function (x) {
+      return eduRowHTML(x, kind === 'now' ? { ing: true } : null);
+    }).join('') + '</div>'
+    : '<div class="edu-none">' + esc(none) + '</div>';
+  return '<div class="edu-sheet-head"><b>' + esc(head) + '</b><span>' + list.length + '명</span></div>' + rows;
+}
+function eduSheetBody(kind) {
+  var planDate = eduSheetPlanDate();
+  return '<div class="hint">신규자 서류관리의 교육 명단입니다 · 이 인원은 <b>총원·출력에서 빠집니다</b> · 상태·날짜는 신규자 서류관리에서 고칩니다.</div>' +
+    (kind === 'plan'
+      ? '<div class="edu-datebar">' +
+        '<input type="date" id="eduSheetDate" value="' + esc(planDate) + '" aria-label="교육 날짜로 보기">' +
+        '<button class="edu-today' + (planDate === todayKey() ? ' on' : '') + '" data-act="eduSheetToday">오늘</button>' +
+        '<button class="edu-all' + (planDate ? '' : ' on') + '" data-act="eduSheetAll">전체 예정</button>' +
+        '</div>'
+      : '') +
+    '<div id="eduSheetList">' + eduSheetListHTML(kind) + '</div>';
+}
+function openEduSheet(kind) {
+  kind = (kind === 'plan' || kind === 'cancel') ? kind : 'now';
+  var title = kind === 'plan' ? '교육예정 명단' : (kind === 'cancel' ? '교육 취소 명단' : '교육중 명단');
+  openSheet('🎓 ' + title, eduSheetBody(kind),
+    '<button class="btn btn-ghost" data-act="closeSheet">닫기</button>');
+}
+/* 날짜만 바꿀 때는 시트를 닫지 않고 목록만 다시 그린다 */
+function refreshEduSheet(kind) {
+  var box = $('#eduSheetList');
+  if (!box) { return; }
+  box.innerHTML = eduSheetListHTML(kind || 'plan');
+  var inp = $('#eduSheetDate');
+  if (inp) { inp.value = eduSheetPlanDate(); }
+  $$('.edu-datebar .edu-today').forEach(function (b) {
+    b.classList.toggle('on', eduSheetPlanDate() === todayKey());
+  });
+  $$('.edu-datebar .edu-all').forEach(function (b) {
+    b.classList.toggle('on', !eduSheetPlanDate());
+  });
+}
+
+/* =========================================================
    동작 정의
    ========================================================= */
 var loginPending = false;   /* 로그인 처리 중복 실행 방지 */
@@ -1256,13 +1322,41 @@ var ACTIONS = {
     state.ui.hcDate = todayKey();
     render();
   },
+  /* 🎓 교육 인원 카드 → 명단 시트 (v32) */
+  eduOpen: function (el) { openEduSheet(el.getAttribute('data-kind')); },
+  eduSheetToday: function () {
+    state.ui.eduPlanDate = todayKey();
+    refreshEduSheet('plan');
+    render();
+  },
+  eduSheetAll: function () {
+    state.ui.eduPlanDate = '';
+    refreshEduSheet('plan');
+    render();
+  },
+  /* 총원 포함 / 총원에서 제외 (v32) */
+  headcountSet: function (el) {
+    if (!isAdminView()) { toast('관리자만 총원 포함 여부를 바꿀 수 있습니다.'); return; }
+    var p = personById(state.ui.personOpen || '');
+    if (!p) { return; }
+    var out = el.getAttribute('data-v') === 'out';
+    if (!!p.excludeHeadcount === out) { return; }
+    p.excludeHeadcount = out;
+    patchWorker(p.id, { exclude_from_headcount: out }, '총원 제외 변경');
+    render();
+    openPerson(p.id);
+    toast('<b>' + esc(p.name) + '</b> 님을 ' + (out ? '총원에서 <b>뺏어요</b>' : '총원에 <b>다시 넣었어요</b>') +
+      '<br>[오늘 인원 현황]·[교육 인원]의 총원·출력에 바로 반영됩니다');
+  },
   /* 🎓 교육예정 날짜 보기 (v31) */
   eduPlanToday: function () {
     state.ui.eduPlanDate = todayKey();
+    if ($('#eduSheetList')) { refreshEduSheet('plan'); }
     render();
   },
   eduPlanAll: function () {
     state.ui.eduPlanDate = '';
+    if ($('#eduSheetList')) { refreshEduSheet('plan'); }
     render();
   },
   eduMoreNow: function () {
@@ -3660,8 +3754,9 @@ function onChange(e) {
     syncBulkUI();
   }
   if (el.id === 'bulkDate') { state.ui.bulkDate = el.value || todayKey(); }
-  if (el.id === 'eduDate') {
+  if (el.id === 'eduDate' || el.id === 'eduSheetDate') {
     state.ui.eduPlanDate = /^\d{4}-\d{2}-\d{2}$/.test(String(el.value || '')) ? el.value : '';
+    if (el.id === 'eduSheetDate') { refreshEduSheet('plan'); }
     render();
     return;
   }

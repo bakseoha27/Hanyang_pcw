@@ -1815,10 +1815,15 @@ function resignedInCard(tk) {
 function adminHeadcountCard() {
   var tk = hcDateKey();
   var isToday = tk === todayKey();
-  var ps = peopleAsOf(tk);
+  var allPs = peopleAsOf(tk);
+  /* 총원 · 출력은 [총원에서 제외] 인원(김영필·이빈 등)과 교육 인원을 빼고 센다 (v32) */
+  var hc = headcountSplit(allPs);
+  var ps = hc.list;
   var res = resignedInCard(tk);
   var offs = hcOffList(ps, tk);
+  var exOffs = hcOffList(hc.out.map(function (x) { return x.p; }), tk);
   var outCnt = Math.max(0, ps.length - offs.length);
+  var hcNote = headcountOutNote(allPs);
   var nIn = 0, nNone = 0;
   ps.forEach(function (p) {
     if (leaveOn(p, tk)) { return; }
@@ -1873,12 +1878,16 @@ function adminHeadcountCard() {
     '<div class="hc-item"><div class="hc-num c-off">' + offs.length + '</div><div class="hc-lab">휴무</div></div>' +
     '<div class="hc-item"><div class="hc-num c-out">' + outCnt + '</div><div class="hc-lab">출력인원</div></div>' +
     '</div>' +
+    (hcNote ? '<div class="hc-exnote">' + esc(hcNote) + '</div>' : '') +
     '<div class="hc-sect">' +
     '<div class="hc-head2"><div class="hc-t">휴무 <b>' + offs.length + '명</b>' + (offs.length ? '' : ' <span class="hc-none-inline">(없음)</span>') + '</div>' +
     (canManage() ? '<button class="hc-copy" data-act="leaveManage">휴무 관리</button>' : '') +
     (canManage() ? '<button class="hc-copy" data-act="copyLeaveList" data-date="' + tk + '">복사</button>' : '') +
     '</div>' +
-    offList + '</div>' +
+    offList +
+    (exOffs.length ? '<div class="hc-exline">총원 제외 휴무 · ' + exOffs.map(function (o) {
+      return esc(o.name) + (o.reason ? '(' + esc(o.reason) + ')' : '');
+    }).join(', ') + '</div>' : '') + '</div>' +
     '<div class="hc-sect hc-el-sect"><div class="hc-head2"><div class="hc-t">🏃 조퇴 <b>' + earlies.length + '명</b>' +
     (earlies.length ? '' : ' <span class="hc-none-inline">(없음)</span>') + '</div>' +
     (canManage() && earlies.length ? '<button class="hc-copy" data-act="copyEarlyReport" data-date="' + tk + '">전체 복사</button>' : '') +
@@ -1891,10 +1900,10 @@ function adminHeadcountCard() {
     '</div>';
 }
 
-/* ---------- 🎓 교육 인원 (v31) — 신규자 서류관리에서 자동으로 가져온다 ----------
-   · 총원   : 현장 인원 (교육 중 · 교육예정 · 교육 취소는 빼고 센다)
-   · 교육중 : 상태가 '교육 중' 이거나 한양교육일 ≤ 오늘 ≤ 홍채등록일
-   · 교육예정 : 아직 교육이 시작되지 않은 사람 — 날짜를 고르면 그 날 일정이 걸린 사람만 */
+/* ---------- 🎓 교육 인원 (v32 · 2026-12-01) — 신규자 서류관리에서 자동으로 가져온다 ----------
+   · 카드는 두 칸 : 교육중 / 교육예정 — 칸을 누르면 명단 시트(data-act="eduOpen") 가 열린다
+   · 교육 취소는 카드 아래 작은 버튼으로만 (칸은 두 개 그대로)
+   · 교육 인원(교육중 · 교육예정 · 교육 취소)은 현장 총원·출력에서 빠진다 (store.js headcountSplit) */
 function eduBadge(x, opt) {
   var st = x && x.status;
   if (opt && opt.ing) {
@@ -1916,63 +1925,48 @@ function eduRowHTML(x, opt) {
     '교육 ' + esc(eduRangeText(x)) + '</span></span>' +
     '</div>';
 }
+/* 교육 인원 기간 묶음 — 같은 기간이면 "11/30 ~ 12/07", 섞여 있으면 "여러 기간" */
+function eduBatchText(list) {
+  var set = {};
+  (list || []).forEach(function (x) { set[eduRangeText(x)] = 1; });
+  var keys = Object.keys(set);
+  if (!keys.length) { return ''; }
+  return keys.length === 1 ? keys[0] : '여러 기간';
+}
+/* 카드의 한 칸 — 누르면 명단 시트가 열린다 */
+function eduCell(kind, n, lab, mode, cls) {
+  return '<button class="hc-item edu-cell" data-act="eduOpen" data-kind="' + kind + '" aria-label="' + lab + ' 명단 보기">' +
+    '<div class="hc-num ' + cls + '">' + n + '</div>' +
+    '<div class="hc-lab">' + lab + '</div>' +
+    '<div class="hc-mode">' + esc(mode) + '</div>' +
+    '<div class="edu-cell-go">명단 보기 <span>\u203a</span></div></button>';
+}
 function adminEduCard() {
   if (!isAdminView()) { return ''; }
   var tk = todayKey();
   var rows = eduRows();
   var now = eduNowList(tk);
   var planAll = eduPlanList(tk);
-  var onsiteN = onsitePeople().length;
-  var offN = eduOffsiteWorkers().length;
+  var cancels = eduCancelList();
 
   var planDate = /^\d{4}-\d{2}-\d{2}$/.test(String(state.ui.eduPlanDate || '')) ? state.ui.eduPlanDate : '';
   var planList = planDate ? planAll.filter(function (x) { return eduOnDate(x, planDate); }) : planAll;
 
-  var nowMore = !!state.ui.eduMoreNow;
-  var planMore = !!state.ui.eduMorePlan;
-  var nowShow = nowMore ? now : now.slice(0, 5);
-  var planShow = planMore ? planList : planList.slice(0, 6);
-
-  var nowRows = nowShow.length
-    ? '<div class="hc-list">' + nowShow.map(function (x) { return eduRowHTML(x, { ing: true }); }).join('') + '</div>' +
-      (now.length > 5 ? '<button class="edu-more" data-act="eduMoreNow">' +
-        (nowMore ? '접기 \u25b4' : (now.length - 5) + '명 더 보기 \u25be') + '</button>' : '')
-    : '<div class="edu-none">오늘 교육 중인 인원이 없습니다.</div>';
-  var planRows = planShow.length
-    ? '<div class="hc-list">' + planShow.map(eduRowHTML).join('') + '</div>' +
-      (planList.length > 6 ? '<button class="edu-more" data-act="eduMorePlan">' +
-        (planMore ? '접기 \u25b4' : (planList.length - 6) + '명 더 보기 \u25be') + '</button>' : '')
-    : '<div class="edu-none">' + (planDate ? shortDate(planDate) + ' 에 교육 일정이 걸린 인원이 없습니다.' : '교육예정 인원이 없습니다.') + '</div>';
-
   return '<div class="card edu-card">' +
     '<div class="card-head"><div><div class="sec-t">🎓 교육 인원</div>' +
     '<div class="muted">신규자 서류관리와 자동으로 연결 · ' + mdLabel(tk) + ' ' + wd(tk) + '요일</div></div>' +
-    '<span class="pill-mini">오늘 기준</span></div>' +
-    '<div class="hc-grid">' +
-    '<div class="hc-item"><div class="hc-num">' + onsiteN + '</div><div class="hc-lab">총원</div></div>' +
-    '<div class="hc-item"><div class="hc-num c-in">' + now.length + '</div><div class="hc-lab">교육중</div></div>' +
-    '<div class="hc-item"><div class="hc-num c-out">' + planList.length + '</div><div class="hc-lab">교육예정</div>' +
-    '<div class="hc-mode">' + (planDate ? esc(shortDate(planDate)) : '전체') + '</div></div>' +
+    '<span class="pill-mini">총원에서 제외</span></div>' +
+    '<div class="hc-grid edu-2">' +
+    eduCell('now', now.length, '교육중', now.length ? eduBatchText(now) : '오늘 기준', 'c-in') +
+    eduCell('plan', planList.length, '교육예정', planDate ? shortDate(planDate) + ' 일정' : '전체 예정', 'c-out') +
     '</div>' +
-    (offN ? '<div class="edu-note">교육 인원 ' + offN + '명(같은 이름)은 총원에서 뺐습니다.</div>' : '') +
-    '<div class="hc-sect"><div class="hc-head2"><div class="hc-t">교육중 <b>' + now.length + '명</b>' +
-    (now.length ? '' : ' <span class="hc-none-inline">(없음)</span>') + '</div>' +
-    '<button class="hc-copy" data-act="eduCancels">교육 취소 ' + eduCancelList().length + '</button></div>' +
-    nowRows + '</div>' +
-    '<div class="hc-sect"><div class="hc-head2"><div class="hc-t">교육예정 <b>' + planList.length + '명</b>' +
-    (planDate ? ' <span class="edu-dl">' + esc(shortDate(planDate)) + ' 일정</span>' : '') + '</div>' +
-    '<span class="hc-sub2">' + (planDate ? '날짜 기준' : '전체 예정') + '</span></div>' +
-    '<div class="edu-datebar">' +
-    '<input type="date" id="eduDate" value="' + esc(planDate) + '" aria-label="교육 날짜로 보기">' +
-    (planDate ? '<button class="edu-today" data-act="eduPlanToday">오늘</button>' : '') +
-    (planDate ? '<button class="edu-all" data-act="eduPlanAll">전체 예정</button>' : '') +
+    (cancels.length ? '<button class="edu-cancel-btn" data-act="eduOpen" data-kind="cancel">교육 취소 ' + cancels.length + '명 보기 \u203a</button>' : '') +
+    '<div class="edu-foot">' + (rows.length
+      ? '칸을 누르면 누가 있는지 <b>명단</b>이 열립니다 · 교육 인원(교육중·교육예정·교육취소)은 <b>총원·출력</b>에서 빠집니다 · 명단은 신규자 서류관리에서 고칩니다.'
+      : '불러온 교육 인원이 없습니다. 신규자 서류관리에서 상태를 <b>취합완료(교육예정) · 교육 중</b>으로 바꾸면 여기에 나옵니다.') +
     '</div>' +
-    planRows + '</div>' +
-    (rows.length ? '<div class="edu-foot">교육 중 = 상태가 <b>교육 중</b>이거나 <b>한양교육일 ~ 홍채등록일</b> 사이인 사람 · 명단은 신규자 서류관리에서 고칩니다.</div>'
-      : '<div class="edu-foot">불러온 교육 인원이 없습니다. 신규자 서류관리에서 상태를 <b>취합완료(교육예정) · 교육 중</b>으로 바꾸면 여기에 나옵니다.</div>') +
     '</div>';
 }
-
 /* 한달 간단히 보기 — 날짜별 출근·휴무·퇴사 요약 */
 function hcMonthHTML(mk) {
   var sp = String(mk).split('-');
@@ -2031,7 +2025,10 @@ function openHcMonth(mk) {
 }
 
 function adminTodayBody() {
-  var ps = activePeople();
+  var allPs = activePeople();
+  /* 오늘 현황도 총원과 같은 기준 — [총원에서 제외] 인원·교육 인원은 세지 않는다 (v32) */
+  var ps = headcountList(allPs);
+  var hcNote = headcountOutNote(allPs);
   var cnt = { in: 0, out: 0, off: 0, none: 0, sup: 0, shop: 0 };
   var wtList = [];
   ps.forEach(function (p) {
@@ -2060,6 +2057,7 @@ function adminTodayBody() {
     '<div class="stat"><div class="s-num c-res">' + res + '</div><div class="s-lab">퇴사 누적</div></div>' +
     '</div>' +
     '<div class="stat-foot">총 인원 <b>' + ps.length + '명</b> (퇴사자 제외) · 미출근 <b>' + cnt.none + '명</b></div>' +
+    (hcNote ? '<div class="stat-foot hc-ex-foot">' + esc(hcNote) + '</div>' : '') +
     (wtList.length ? '<div class="stat-foot wt-foot">' +
       (cnt.sup ? '지원 <b>' + cnt.sup + '명</b>' : '') +
       (cnt.sup && cnt.shop ? ' · ' : '') +
@@ -2070,7 +2068,7 @@ function adminTodayBody() {
   var avgCard = !isAdminView() ? '' : '<div class="card">' +
     '<div class="card-head"><div class="sec-t">평균 단가</div><span class="pill-mini">퇴사자 자동 제외</span></div>' +
     '<div class="avg-big"><b>' + won(overallAvg()) + '</b><span>원 / 1일</span></div>' +
-    '<div class="avg-sub">전체 ' + ps.length + '명 기준 · 단가 미입력 인원 제외 · 수정하면 즉시 다시 계산</div>' +
+    '<div class="avg-sub">전체 ' + allPs.length + '명 기준 · 단가 미입력 인원 제외 · 수정하면 즉시 다시 계산</div>' +
     '<div class="avg-teams">' +
     (teams.length ? teams.map(function (t) {
       var w = Math.round((t.avg / barRef) * 100);
@@ -2729,6 +2727,18 @@ function openPerson(id) {
     '<label class="field"><span>부상 내용</span><input id="pf_injnote" value="' + esc(p.injury.note) + '" placeholder="예) 우측 손목 염좌"></label>' +
     '</div></div>' +
     '</div>' +
+
+    (isAdminView() ?
+    '<div class="sect">' +
+    '<div class="sect-t">총원 포함</div>' +
+    '<div class="muted">[오늘 인원 현황]·[교육 인원]의 <b>총원·출력</b>에 이 사람을 넣을지 정합니다. 빼도 연락처·근태·공수표에는 그대로 나옵니다.</div>' +
+    '<div class="seg-toggle" id="exhcSeg">' +
+    '<button class="' + (p.excludeHeadcount ? '' : 'on') + '" data-act="headcountSet" data-v="in">총원 포함</button>' +
+    '<button class="' + (p.excludeHeadcount ? 'on' : '') + '" data-act="headcountSet" data-v="out">총원에서 제외</button>' +
+    '</div>' +
+    '<div class="kv"><span>지금</span><b>' + (p.excludeHeadcount ? '총원에서 제외됨' : '총원에 포함') + '</b></div>' +
+    (eduOffsiteNames()[eduKey(p.name)] ? '<div class="hint">이 사람은 신규자 서류관리의 <b>교육 인원</b>이라 총원에서 자동으로 빠집니다.</div>' : '') +
+    '</div>' : '') +
 
     (isAdminView() ?
     '<div class="sect">' +
