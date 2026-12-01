@@ -1597,3 +1597,37 @@ a.btn{text-decoration:none;}
 .edu-sheet-head b{font-size:12px;font-weight:900;color:var(--navy);}
 .edu-sheet-head span{font-size:11px;font-weight:900;color:var(--blue);}
 .edu-datebar .edu-today.on,.edu-datebar .edu-all.on{background:#1D4ED8;border-color:#1D4ED8;color:#fff;}
+
+/* =========================================================
+   v33 (2026-12-01) · 교육중 근태 · 총원 칸 → 인원별 출퇴근 이동 · 보호구 팀 순서
+   ========================================================= */
+/* 📋 인원 현황 [총원] 칸 — 누르면 인원별 출퇴근 목록으로 (버튼이라 기본 모양 지움) */
+.hc-item-go{font-family:inherit;color:inherit;cursor:pointer;-webkit-appearance:none;appearance:none;
+  transition:background .12s,border-color .12s;position:relative;}
+.hc-item-go:active{background:#EFF4FF;border-color:#C7D7F7;}
+.hc-go{margin-top:3px;font-size:9.5px;font-weight:900;color:#1D4ED8;letter-spacing:-.2px;white-space:nowrap;}
+/* 오늘 현황 [총 인원] 줄 — 누르면 목록으로 */
+.stat-foot.sf-go{display:flex;align-items:center;gap:6px;width:100%;text-align:left;font-family:inherit;
+  cursor:pointer;-webkit-appearance:none;appearance:none;border:0;}
+.stat-foot.sf-go:active{background:#EFF4FF;}
+.sf-go-ic{margin-left:auto;flex:0 0 auto;font-size:10.5px;font-weight:900;color:#1D4ED8;white-space:nowrap;}
+/* 목록으로 이동했을 때 잠깐 강조 */
+@keyframes hcFlash{0%{box-shadow:0 0 0 0 rgba(29,78,216,.0);}25%{box-shadow:0 0 0 3px rgba(29,78,216,.35);}
+  100%{box-shadow:0 0 0 0 rgba(29,78,216,0);}}
+.card.flash-target{animation:hcFlash 1.7s ease-out 1;}
+
+/* 🛡️ 보호구 팀 필터 — 꾹 누르면 순서 바꾸기 */
+.ppe2-team{touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}
+.ppe2-teams.ppe2-order{display:block;overflow:visible;padding:4px 0 6px;}
+.ppe-ord-tip{display:block;font-size:10.5px;font-weight:800;color:#475467;letter-spacing:-.2px;margin:0 2px 5px;}
+.ppe-ord-item{display:flex;align-items:center;gap:4px;background:#F7FAFF;border:1px solid #E3ECFF;
+  border-radius:10px;padding:5px 7px;margin-bottom:4px;}
+.ppe-ord-nm{flex:1 1 auto;min-width:0;font-size:12px;font-weight:900;color:#14213D;letter-spacing:-.2px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.ppe-ord-b{flex:0 0 auto;width:32px;height:28px;border-radius:8px;background:#fff;border:1.5px solid #C7D7F7;
+  color:#1D4ED8;font-size:12px;font-weight:900;font-family:inherit;}
+.ppe-ord-b:active{background:#DBE7FF;}
+.ppe-ord-b:disabled{opacity:.3;}
+.ppe-ord-fixed{flex:0 0 auto;font-size:10.5px;font-weight:900;color:#98A2B3;}
+.ppe-ord-done{margin-top:4px;width:100%;height:36px;border-radius:10px;background:#14213D;color:#fff;
+  font-size:12px;font-weight:900;letter-spacing:-.2px;font-family:inherit;}

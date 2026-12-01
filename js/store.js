@@ -157,6 +157,7 @@ function calcGongsu(inHM, outHM) {
 }
 function gongsuOf(a) {
   if (!a || !a.in) { return 0; }
+  if (a.type === 'edu') { return 0; }      /* 교육중은 현장 공수 0 (v33) */
   if (!a.out) { return 1; }        /* 출근만 찍힌 날은 기존과 같이 1공수 */
   return calcGongsu(a.in, a.out);
 }
@@ -307,7 +308,7 @@ function buildState(d) {
     p.attendance[a.work_date] = {
       in: kstHM(a.check_in), out: kstHM(a.check_out),
       inEdited: !!a.in_edited, outEdited: !!a.out_edited,
-      type: (a.work_type === 'support' || a.work_type === 'shop') ? a.work_type : ''   /* 지원 · 외부샵장 (2026-12-01) */
+      type: (a.work_type === 'support' || a.work_type === 'shop' || a.work_type === 'edu') ? a.work_type : ''   /* 지원 · 외부샵장 · 교육중 (2026-12-01) */
     };
   });
   (d.leaves || []).forEach(function (l) {
@@ -821,6 +822,21 @@ function eduPlanList(k) {
     });
 }
 function eduCancelList() { return eduRows().filter(eduIsCancel); }
+/* 교육중 명단 = 신규자 서류관리 교육중 + 근태에서 교육중으로 지정한 사람 (이름 중복 제거 · v33)
+   근태로 지정한 사람은 교육 기간·업체가 없으므로 source:'att' 로 표시한다. */
+function eduNowRows(k) {
+  var d = k || todayKey();
+  var list = eduNowList(d).slice();
+  var have = {};
+  list.forEach(function (x) { var n = eduKey(x.name); if (n) { have[n] = true; } });
+  attEduPeople(d).forEach(function (p) {
+    var n = eduKey(p.name);
+    if (!n || have[n]) { return; }
+    have[n] = true;
+    list.push({ name: p.name, vendor: teamLabel(p.teamId), job_role: p.job || '', status: 'edu_ing', source: 'att', edu_date: '', iris_date: '' });
+  });
+  return list;
+}
 /* 날짜 d 에 교육 일정이 걸린 사람
    · 한양교육일 ~ 홍채등록일 사이면 그 날짜
    · 한쪽 날짜만 있으면 그 날짜와 같은 날만 (열린 구간으로 보면 엉뚱한 날짜까지 걸린다) */
@@ -848,34 +864,38 @@ function eduOffsiteNames() {
    · ① 관리자가 인원 상세에서 [총원에서 제외] 를 켠 사람 (workers.exclude_from_headcount)
    · ② 신규자 서류관리의 교육 인원 (교육중 · 교육예정 · 교육 취소) — 같은 이름
    인원 현황 · 오늘 현황 · 교육 인원 카드가 모두 이 두 기준으로 총원·출력을 센다. */
-function headcountSplit(list) {
+function headcountSplit(list, k) {
   var ex = eduOffsiteNames();
+  var d = k || todayKey();
   var inList = [], outList = [];
   (list || []).forEach(function (p) {
     if (!p) { return; }
     var byAdmin = !!p.excludeHeadcount;
     var byEdu = !!ex[eduKey(p.name)];
-    if (byAdmin || byEdu) { outList.push({ p: p, admin: byAdmin, edu: byEdu }); }
+    var byAtt = attTypeOf(p, d) === 'edu';    /* 근태로 교육중 지정 (v33) */
+    if (byAdmin || byEdu || byAtt) { outList.push({ p: p, admin: byAdmin, edu: byEdu, attEdu: byAtt }); }
     else { inList.push(p); }
   });
   return { list: inList, out: outList };
 }
 /* 총원·출력에 들어가는 사람만 */
-function headcountList(list) { return headcountSplit(list).list; }
-/* 총원에서 뺀 사람 [{p, admin, edu}] — 작은 안내 문구용 */
-function headcountOutList(list) { return headcountSplit(list).out; }
-function headcountOutNote(list) {
-  var out = headcountOutList(list);
+function headcountList(list, k) { return headcountSplit(list, k).list; }
+/* 총원에서 뺀 사람 [{p, admin, edu, attEdu}] — 작은 안내 문구용 */
+function headcountOutList(list, k) { return headcountSplit(list, k).out; }
+function headcountOutNote(list, k) {
+  var out = headcountOutList(list, k);
   if (!out.length) { return ''; }
   var admins = out.filter(function (x) { return x.admin; }).map(function (x) { return x.p.name; });
   var eduN = out.filter(function (x) { return x.edu; }).length;
+  var attN = out.filter(function (x) { return x.attEdu && !x.edu; }).length;
   var parts = [];
   if (admins.length) { parts.push('직접 제외 ' + admins.length + '명(' + admins.join('·') + ')'); }
   if (eduN) { parts.push('교육 인원 ' + eduN + '명'); }
+  if (attN) { parts.push('근태 교육중 ' + attN + '명'); }
   return '총원 제외 ' + out.length + '명 · ' + parts.join(' · ');
 }
-/* 현장 인원 = 재직자 - (직접 제외 · 교육 인원) */
-function onsitePeople() { return headcountList(activePeople()); }
+/* 현장 인원 = 재직자 - (직접 제외 · 교육 인원 · 근태 교육중) */
+function onsitePeople(k) { return headcountList(activePeople(), k); }
 function eduOffsiteWorkers() {
   var ex = eduOffsiteNames();
   return activePeople().filter(function (p) { return !!ex[eduKey(p.name)]; });
@@ -990,13 +1010,16 @@ function isClockedOutToday(p) {
   if (!a || !a.in || !a.out) { return false; }
   return !isFutureOut(a);
 }
-/* ---------- 근무 유형 (attendance.work_type · 2026-12-01) ----------
-   null = 일반 근무 · support = 지원 · shop = 외부샵장
+/* ---------- 근무 유형 (attendance.work_type · 2026-12-01 · 교육중 v33) ----------
+   null = 일반 근무 · support = 지원 · shop = 외부샵장 · edu = 교육중
    지원 · 외부샵장은 그날 근태를 07:00~17:00(1공수)으로 넣고 유형만 표시한다.
-   휴무(leaves · 0공수)와 섞이지 않게 leaves 에는 넣지 않는다. */
+   교육중은 출퇴근 시간 없이 유형만 남기고 현장 공수 0 · 총원·출력·미출근 집계에서 뺀다.
+   휴무(leaves · 0공수)와 섞이지 않게 leaves 에는 넣지 않는다 (leaves 는 푸시 알람이 나간다). */
+var WORK_TYPE_KEYS = ['support', 'shop', 'edu'];
 var WORK_TIME_DEFAULT = { support: { in: '07:00', out: '17:00' }, shop: { in: '07:00', out: '17:00' } };
-function workTypeLabel(t) { return t === 'support' ? '지원' : t === 'shop' ? '외부샵장' : ''; }
-function workTypeBadgeCls(t) { return t === 'support' ? 'b-sup' : 'b-shop'; }
+function workTypeOk(t) { return WORK_TYPE_KEYS.indexOf(t) >= 0; }
+function workTypeLabel(t) { return t === 'support' ? '지원' : t === 'shop' ? '외부샵장' : t === 'edu' ? '교육중' : ''; }
+function workTypeBadgeCls(t) { return t === 'support' ? 'b-sup' : t === 'edu' ? 'b-edu-ing' : 'b-shop'; }
 function workTypeBadge(t) {
   var lb = workTypeLabel(t);
   return lb ? '<span class="badge ' + workTypeBadgeCls(t) + '">' + lb + '</span>' : '';
@@ -1004,14 +1027,19 @@ function workTypeBadge(t) {
 /* 그 사람 그 날짜의 근무 유형 ('' 이면 일반) */
 function attTypeOf(p, k) {
   var a = (p && p.attendance) ? p.attendance[k || todayKey()] : null;
-  return (a && (a.type === 'support' || a.type === 'shop')) ? a.type : '';
+  return (a && workTypeOk(a.type)) ? a.type : '';
+}
+/* 교육중(현장 출근·공수 없음)인 사람들 — 그 날짜 기준 (v33) */
+function attEduPeople(k) {
+  var d = k || todayKey();
+  return activePeople().filter(function (p) { return attTypeOf(p, d) === 'edu'; });
 }
 
 function statusOf(p) {
   if (p.status === 'resigned') { return '퇴사'; }
   if (leaveOn(p, todayKey())) { return '휴무'; }
   var a = todayAtt(p);
-  if (a && a.type) { return workTypeLabel(a.type); }      /* 지원 · 외부샵장 */
+  if (a && a.type) { return workTypeLabel(a.type); }      /* 지원 · 외부샵장 · 교육중 */
   if (a && a.in && isFutureOut(a)) { return '출근'; }
   if (a && a.in && a.out) { return '퇴근'; }
   if (a && a.in) { return '근무중'; }
@@ -1020,7 +1048,8 @@ function statusOf(p) {
 function statusBadge(p) {
   var s = statusOf(p);
   var cls = (s === '근무중' || s === '출근') ? 'b-work' : s === '퇴근' ? 'b-out' : s === '휴무' ? 'b-off2' :
-    s === '퇴사' ? 'b-res' : s === '지원' ? 'b-sup' : s === '외부샵장' ? 'b-shop' : 'b-none';
+    s === '퇴사' ? 'b-res' : s === '지원' ? 'b-sup' : s === '외부샵장' ? 'b-shop' :
+    s === '교육중' ? 'b-edu-ing' : 'b-none';
   return '<span class="badge ' + cls + '">' + s + '</span>';
 }
 function timeText(p) {
@@ -1029,6 +1058,7 @@ function timeText(p) {
   if (lv) { return '휴무 · ' + esc(lv.reason); }
   var a = todayAtt(p);
   var wt = (a && a.type) ? workTypeBadge(a.type) + ' ' : '';
+  if (a && a.type === 'edu') { return wt + '<i>현장 출근 없음 · 0공수</i>'; }   /* 교육중 (v33) */
   if (!a || !a.in) { return '출근 기록 없음'; }
   if (!a.out) { return wt + '<b>' + a.in + '</b>' + edMark(a.inEdited) + ' 출근 · <i>미퇴근</i>'; }
   if (isFutureOut(a)) {
@@ -1310,7 +1340,8 @@ function insertWorker(p, label) {
 }
 function saveAttendance(p, dateKey, label) {
   var a = p.attendance[dateKey];
-  if (!a || (!a.in && !a.out)) {
+  /* 유형만 있는 행(교육중)은 시간이 비어 있어도 남긴다 (v33) */
+  if (!a || (!a.in && !a.out && !a.type)) {
     return apiWrite({
       m: 'DELETE', label: label || '근태 삭제',
       path: '/rest/v1/attendance?worker_id=' + sbEq(p.id) + '&work_date=' + sbEq(dateKey)
@@ -1325,7 +1356,7 @@ function saveAttendance(p, dateKey, label) {
       check_out: a.out ? toIso(dateKey, a.out) : null,
       in_edited: !!a.inEdited, out_edited: !!a.outEdited,
       gongsu: gongsuOf(a),
-      work_type: (a.type === 'support' || a.type === 'shop') ? a.type : null
+      work_type: workTypeOk(a.type) ? a.type : null
     }
   });
 }

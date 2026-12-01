@@ -286,6 +286,7 @@ function bulkGsOptionsHTML() {
     ['p:05:00|15:00', '조출 (05:00~15:00 · 1공수)'],
     ['support', '지원 (07:00~17:00 · 1공수)'],
     ['shop', '외부샵장 (07:00~17:00 · 1공수)'],
+    ['edu', '교육중 (0공수 · 총원·출력 제외)'],
     ['leave', '휴무 (0공수)'],
     ['custom', '직접 입력 (시간 → 자동 공수계산)']
   ];
@@ -1082,12 +1083,14 @@ function workerHome(p) {
   }
 
   var wtToday = attTypeOf(p, todayKey());
+  var eduToday = wtToday === 'edu';
   var attCard =
     '<div class="card">' +
     '<div class="card-head"><div><div class="sec-t">오늘 근태</div><div class="muted">' + longDate(todayKey()) + '</div></div>' +
     '<div class="clock" id="liveClock">' + nowHM() + '</div></div>' +
-    (wtToday && !edit ? '<div class="wt-line">' + workTypeBadge(wtToday) + ' 오늘은 <b>' + workTypeLabel(wtToday) + '</b> 근무로 등록되어 있어요 <span class="muted">(관리자 등록 · 기본 1공수)</span></div>' : '') +
-    attInner +
+    (wtToday && !edit && !eduToday ? '<div class="wt-line">' + workTypeBadge(wtToday) + ' 오늘은 <b>' + workTypeLabel(wtToday) + '</b> 근무로 등록되어 있어요 <span class="muted">(관리자 등록 · 기본 1공수)</span></div>' : '') +
+    (eduToday && !edit ? '<div class="wt-line">' + workTypeBadge('edu') + ' 오늘은 <b>교육중</b>으로 등록되어 있어요 <span class="muted">(관리자 등록 · 현장 출근·공수 없음)</span></div>' +
+      '<div class="small-note">교육중인 날은 현장 출근 기록이 필요 없고 공수는 <b>0</b>입니다. 잘못되었다면 관리자에게 알려 주세요.</div>' : attInner) +
     '</div>';
 
   var leaveCard =
@@ -1816,14 +1819,14 @@ function adminHeadcountCard() {
   var tk = hcDateKey();
   var isToday = tk === todayKey();
   var allPs = peopleAsOf(tk);
-  /* 총원 · 출력은 [총원에서 제외] 인원(김영필·이빈 등)과 교육 인원을 빼고 센다 (v32) */
-  var hc = headcountSplit(allPs);
+  /* 총원 · 출력은 [총원에서 제외] 인원(김영필·이빈 등)과 교육 인원·근태 교육중을 빼고 센다 (v32 · v33) */
+  var hc = headcountSplit(allPs, tk);
   var ps = hc.list;
   var res = resignedInCard(tk);
   var offs = hcOffList(ps, tk);
   var exOffs = hcOffList(hc.out.map(function (x) { return x.p; }), tk);
   var outCnt = Math.max(0, ps.length - offs.length);
-  var hcNote = headcountOutNote(allPs);
+  var hcNote = headcountOutNote(allPs, tk);
   var nIn = 0, nNone = 0;
   ps.forEach(function (p) {
     if (leaveOn(p, tk)) { return; }
@@ -1874,7 +1877,9 @@ function adminHeadcountCard() {
     '<span class="hc-foot-inline">출근 <b>' + nIn + '</b> · 미출근 <b>' + nNone + '</b></span>' +
     '</div>' +
     '<div class="hc-grid">' +
-    '<div class="hc-item"><div class="hc-num">' + ps.length + '</div><div class="hc-lab">총원</div></div>' +
+    '<button class="hc-item hc-item-go" data-act="scrollPeople" aria-label="인원별 출퇴근 목록으로 이동">' +
+    '<div class="hc-num">' + ps.length + '</div><div class="hc-lab">총원</div>' +
+    '<div class="hc-go">목록 보기 \u203a</div></button>' +
     '<div class="hc-item"><div class="hc-num c-off">' + offs.length + '</div><div class="hc-lab">휴무</div></div>' +
     '<div class="hc-item"><div class="hc-num c-out">' + outCnt + '</div><div class="hc-lab">출력인원</div></div>' +
     '</div>' +
@@ -1917,21 +1922,27 @@ function eduRowHTML(x, opt) {
   var meta = [];
   if (x.vendor) { meta.push(x.vendor); }
   if (x.job_role) { meta.push(x.job_role); }
+  var isAtt = x && x.source === 'att';
   var nm = String(x.name || '');
   return '<div class="p-row edu-row">' +
     '<span class="av">' + esc(nm.slice(0, 1)) + '</span>' +
     '<span class="p-main"><span class="p-name">' + esc(nm) + ' ' + eduBadge(x, opt) + '</span>' +
     '<span class="p-sub">' + esc(meta.join(' · ')) + (meta.length ? ' · ' : '') +
-    '교육 ' + esc(eduRangeText(x)) + '</span></span>' +
+    (isAtt ? '근태에서 교육중으로 지정 (현장 공수 0)' : '교육 ' + esc(eduRangeText(x))) + '</span></span>' +
     '</div>';
 }
-/* 교육 인원 기간 묶음 — 같은 기간이면 "11/30 ~ 12/07", 섞여 있으면 "여러 기간" */
+/* 교육 인원 기간 묶음 — 같은 기간이면 "11/30 ~ 12/07", 섞여 있으면 "여러 기간"
+   근태에서 지정한 사람(기간 없음)은 기간 판단에서 빼고 "… 외"로만 덧붙인다 (v33) */
 function eduBatchText(list) {
-  var set = {};
-  (list || []).forEach(function (x) { set[eduRangeText(x)] = 1; });
+  var set = {}, attOnly = 0;
+  (list || []).forEach(function (x) {
+    if (x && x.source === 'att') { attOnly++; return; }
+    set[eduRangeText(x)] = 1;
+  });
   var keys = Object.keys(set);
-  if (!keys.length) { return ''; }
-  return keys.length === 1 ? keys[0] : '여러 기간';
+  if (!keys.length) { return attOnly ? '근태 지정' : ''; }
+  if (keys.length === 1) { return keys[0] + (attOnly ? ' 외' : ''); }
+  return '여러 기간'; 
 }
 /* 카드의 한 칸 — 누르면 명단 시트가 열린다 */
 function eduCell(kind, n, lab, mode, cls) {
@@ -1945,7 +1956,7 @@ function adminEduCard() {
   if (!isAdminView()) { return ''; }
   var tk = todayKey();
   var rows = eduRows();
-  var now = eduNowList(tk);
+  var now = eduNowRows(tk);
   var planAll = eduPlanList(tk);
   var cancels = eduCancelList();
 
@@ -1962,7 +1973,7 @@ function adminEduCard() {
     '</div>' +
     (cancels.length ? '<button class="edu-cancel-btn" data-act="eduOpen" data-kind="cancel">교육 취소 ' + cancels.length + '명 보기 \u203a</button>' : '') +
     '<div class="edu-foot">' + (rows.length
-      ? '칸을 누르면 누가 있는지 <b>명단</b>이 열립니다 · 교육 인원(교육중·교육예정·교육취소)은 <b>총원·출력</b>에서 빠집니다 · 명단은 신규자 서류관리에서 고칩니다.'
+      ? '칸을 누르면 누가 있는지 <b>명단</b>이 열립니다 · 교육 인원(신규자 서류관리 + 근태 <b>교육중</b>)은 <b>총원·출력·미출근</b>에서 빠집니다 · 근태 지정은 인원 이름을 눌러 <b>근무 유형</b>에서 고르면 됩니다.'
       : '불러온 교육 인원이 없습니다. 신규자 서류관리에서 상태를 <b>취합완료(교육예정) · 교육 중</b>으로 바꾸면 여기에 나옵니다.') +
     '</div>' +
     '</div>';
@@ -2026,9 +2037,11 @@ function openHcMonth(mk) {
 
 function adminTodayBody() {
   var allPs = activePeople();
-  /* 오늘 현황도 총원과 같은 기준 — [총원에서 제외] 인원·교육 인원은 세지 않는다 (v32) */
-  var ps = headcountList(allPs);
-  var hcNote = headcountOutNote(allPs);
+  /* 오늘 현황도 총원과 같은 기준 — [총원에서 제외] 인원·교육 인원·근태 교육중은 세지 않는다 (v32 · v33) */
+  var ps = headcountList(allPs, todayKey());
+  var hcNote = headcountOutNote(allPs, todayKey());
+  var eduPeople = attEduPeople(todayKey());
+  var eduNameText = eduPeople.map(function (p) { return esc(p.name); }).join('·');
   var cnt = { in: 0, out: 0, off: 0, none: 0, sup: 0, shop: 0 };
   var wtList = [];
   ps.forEach(function (p) {
@@ -2056,8 +2069,11 @@ function adminTodayBody() {
     '<div class="stat"><div class="s-num c-off">' + cnt.off + '</div><div class="s-lab">휴무</div></div>' +
     '<div class="stat"><div class="s-num c-res">' + res + '</div><div class="s-lab">퇴사 누적</div></div>' +
     '</div>' +
-    '<div class="stat-foot">총 인원 <b>' + ps.length + '명</b> (퇴사자 제외) · 미출근 <b>' + cnt.none + '명</b></div>' +
+    '<button class="stat-foot sf-go" data-act="scrollPeople" aria-label="인원별 출퇴근 목록으로 이동">총 인원 <b>' + ps.length + '명</b> (퇴사자 제외) · 미출근 <b>' + cnt.none + '명</b>' +
+    '<span class="sf-go-ic">목록 보기 \u203a</span></button>' +
     (hcNote ? '<div class="stat-foot hc-ex-foot">' + esc(hcNote) + '</div>' : '') +
+    (eduPeople.length ? '<div class="stat-foot wt-foot">🎓 교육중 <b>' + eduPeople.length + '명</b> ' + eduNameText +
+      ' <span class="muted">(총원·출력·미출근 제외 · 0공수)</span></div>' : '') +
     (wtList.length ? '<div class="stat-foot wt-foot">' +
       (cnt.sup ? '지원 <b>' + cnt.sup + '명</b>' : '') +
       (cnt.sup && cnt.shop ? ' · ' : '') +
@@ -2135,7 +2151,7 @@ function adminTodayBody() {
     '<div class="bulk-prev" id="bulkPrev">시작·종료 시간을 넣으면 공수가 자동 계산됩니다.</div>' +
     '</div></div>' : '') + '</div>';
 
-  var peopleCard = '<div class="card">' +
+  var peopleCard = '<div class="card" data-anchor="people">' +
     '<div class="card-head"><div class="sec-t">인원별 출퇴근</div><span class="muted" data-count="dash">' + list.length + '명</span></div>' +
     nameSearchHTML('dash') +
     filterHtml +
@@ -2222,13 +2238,14 @@ function adminPeopleList() {
 }
 
 /* ---------- 인원별 출퇴근 : [필터] 다중 선택 (역할·직종) ---------- */
-var DASH_ROLE_OPTS = [['admin', '관리자'], ['leader', '팀장'], ['용접공', '용접공'], ['배관공', '배관공'], ['보통인부', '보통인부']];
+var DASH_ROLE_OPTS = [['admin', '관리자'], ['leader', '팀장'], ['용접공', '용접공'], ['배관공', '배관공'], ['보통인부', '보통인부'], ['edu', '교육중']];
 function dashRoleSel() {
   return Array.isArray(state.ui.dashRoleFilter) ? state.ui.dashRoleFilter : [];
 }
 function dashRoleMatch(p, key) {
   if (key === 'admin') { return !!p.admin; }
   if (key === 'leader') { return !p.admin && p.role === 'leader'; }
+  if (key === 'edu') { return attTypeOf(p, todayKey()) === 'edu'; }   /* 오늘 교육중 (v33) */
   return ((p && p.job) || '') === key;
 }
 function dashRoleFilterList(list) {
@@ -2620,7 +2637,7 @@ function attBlockHTML(p, scope) {
     var a = d.att;
     var gs = gongsuOf(a);
     var wt = (a && a.type) ? a.type : '';
-    var st = a.out ? '' : (k === todayKey() ? '<span class="badge b-work">근무중</span>' : '<span class="badge b-none">미퇴근</span>');
+    var st = (a.type === 'edu') ? '' : (a.out ? '' : (k === todayKey() ? '<span class="badge b-work">근무중</span>' : '<span class="badge b-none">미퇴근</span>'));
     return '<div class="att-tr">' + left +
       '<span class="at">' + (a.in || '--:--') + '</span>' +
       '<span class="at out">' + (a.out || '--:--') + '</span>' +
@@ -2655,6 +2672,7 @@ function openPerson(id) {
     '<option value="">일반</option>' +
     '<option value="support"' + (ta && ta.type === 'support' ? ' selected' : '') + '>지원 (07:00~17:00 · 1공수)</option>' +
     '<option value="shop"' + (ta && ta.type === 'shop' ? ' selected' : '') + '>외부샵장 (07:00~17:00 · 1공수)</option>' +
+    '<option value="edu"' + (ta && ta.type === 'edu' ? ' selected' : '') + '>교육중 (현장 공수 0 · 총원 제외)</option>' +
     '</select></label>' +
     '<div class="grid2">' +
     '<label class="field"><span>출근 시각</span><input type="time" id="pf_tin" value="' + (ta && ta.in ? ta.in : '') + '"></label>' +
@@ -2667,10 +2685,11 @@ function openPerson(id) {
     '<button class="chip" data-act="pfPreset" data-in="07:00" data-out="11:00">조퇴 07:00~11:00</button>' +
     '<button class="chip" data-act="pfPreset" data-in="07:00" data-out="17:00" data-type="support">지원</button>' +
     '<button class="chip" data-act="pfPreset" data-in="07:00" data-out="17:00" data-type="shop">외부샵장</button>' +
+    '<button class="chip" data-act="pfPreset" data-in="" data-out="" data-type="edu">교육중</button>' +
     '</div>' +
     '<div class="att-now" id="pf_prev">예상 공수 <b>' + fmtGs(gongsuOf(ta)) + '공수</b>' + (taEdited ? ' <span class="ed-mark">(수정됨)</span>' : '') + '</div>' +
     '<button class="btn btn-line sm block" style="margin-top:9px" data-act="saveAttTimes" data-id="' + p.id + '">근태 저장 / 수정</button>' +
-    '<div class="hint">지원 · 외부샵장을 고르면 <b>07:00~17:00(1공수)</b>로 넣고, 시간을 바꿔 공수를 고칠 수 있습니다. 저장하면 <b>전체 현황 · 한달 공수표</b>에 바로 다시 계산됩니다. 출근·퇴근을 모두 비우면 그 날짜 기록을 지웁니다.</div>' +
+    '<div class="hint">지원 · 외부샵장을 고르면 <b>07:00~17:00(1공수)</b>로 넣고, 시간을 바꿔 공수를 고칠 수 있습니다. <b>교육중</b>을 고르면 그 날 출근·공수 기록을 지우고 <b>0공수</b>로 표시하며 <b>총원·출력·미출근</b>에서 뺍니다. 저장하면 <b>전체 현황 · 한달 공수표</b>에 바로 다시 계산됩니다. 출근·퇴근을 모두 비우면 그 날짜 기록을 지웁니다.</div>' +
     '</div>';
   var teamOpts = '<option value="">미배정</option>' + state.teams.map(function (t) {
     return '<option value="' + t.id + '"' + (p.teamId === t.id ? ' selected' : '') + '>' + esc(t.name) + '</option>';
@@ -3066,6 +3085,50 @@ function ppeIssueHTML(tg) {
 }
 
 /* ② 방진마스크 · ③ 귀마개 — 오늘 출근자 1줄 체크 */
+/* ---------- 팀 필터 순서 바꾸기 (v33 · 2026-12-01) ----------
+   팀 버튼을 꾹 누르면 순서 바꾸기 모드가 열리고 ◀ ▶ 로 이동한다.
+   바뀜 순서는 이 기기에 저장(localStorage) — 새로고침·앱을 다시 열어도 유지된다. */
+var PPE_TEAM_ORDER_KEY = 'pcw_ppe_team_order_v1';
+function ppeTeamOrderIds() {
+  try {
+    var a = JSON.parse(localStorage.getItem(PPE_TEAM_ORDER_KEY) || '[]');
+    return Array.isArray(a) ? a.filter(function (x) { return typeof x === 'string'; }) : [];
+  } catch (e) { return []; }
+}
+function ppeTeamOrderSave(ids) {
+  try { localStorage.setItem(PPE_TEAM_ORDER_KEY, JSON.stringify(ids || [])); } catch (e) { /* 저장 불가 */ }
+}
+/* 저장된 순서대로 정렬 — 순서에 없는 조는 원래 순서대로 뒤에 */
+function ppeSortedTeams() {
+  var order = ppeTeamOrderIds();
+  return state.teams.slice().sort(function (a, b) {
+    var ia = order.indexOf(a.id), ib = order.indexOf(b.id);
+    if (ia < 0 && ib < 0) { return 0; }
+    if (ia < 0) { return 1; }
+    if (ib < 0) { return -1; }
+    return ia - ib;
+  });
+}
+function ppeTeamChipsHTML(teamF) {
+  return '<div class="ppe2-teams">' +
+    '<button class="ppe2-team' + (teamF === '' ? ' on' : '') + '" data-act="ppeTeam" data-team="">전체</button>' +
+    ppeSortedTeams().map(function (t) {
+      return '<button class="ppe2-team' + (teamF === t.id ? ' on' : '') + '" data-act="ppeTeam" data-team="' + t.id + '" data-ppe-lp="1">' + esc(t.name) + '</button>';
+    }).join('') + '</div>';
+}
+function ppeTeamOrderHTML() {
+  var teams = ppeSortedTeams();
+  if (!teams.length) { return '<div class="edu-none">등록된 조가 없습니다.</div>'; }
+  return '<div class="ppe2-teams ppe2-order">' +
+    '<span class="ppe-ord-tip">팀 버튼을 <b>길게 눌러</b> 순서 바꾸기가 열렸어요 · <b>◀ ▶</b> 로 옮기고 <b>완료</b>를 누르면 이 기기에 저장됩니다</span>' +
+    '<div class="ppe-ord-item"><span class="ppe-ord-nm">전체</span><span class="ppe-ord-fixed">맨 앞 고정</span></div>' +
+    teams.map(function (t, i) {
+      return '<div class="ppe-ord-item"><span class="ppe-ord-nm">' + esc(t.name) + '</span>' +
+        '<button class="ppe-ord-b" data-act="ppeMove" data-team="' + t.id + '" data-d="-1"' + (i === 0 ? ' disabled' : '') + ' aria-label="' + esc(t.name) + ' 앞으로">◀</button>' +
+        '<button class="ppe-ord-b" data-act="ppeMove" data-team="' + t.id + '" data-d="1"' + (i === teams.length - 1 ? ' disabled' : '') + ' aria-label="' + esc(t.name) + ' 뒤로">▶</button></div>';
+    }).join('') +
+    '<button class="ppe-ord-done" data-act="ppeOrderDone">순서 저장 · 완료</button></div>';
+}
 function ppeDailyHTML(tg, itemKey) {
   var d = todayKey();
   var T = ppeTabInfo(itemKey);
@@ -3098,11 +3161,7 @@ function ppeDailyHTML(tg, itemKey) {
       '</div>';
   }).join('');
 
-  var teamChips = '<div class="ppe2-teams">' +
-    '<button class="ppe2-team' + (teamF === '' ? ' on' : '') + '" data-act="ppeTeam" data-team="">전체</button>' +
-    state.teams.map(function (t) {
-      return '<button class="ppe2-team' + (teamF === t.id ? ' on' : '') + '" data-act="ppeTeam" data-team="' + t.id + '">' + esc(t.name) + '</button>';
-    }).join('') + '</div>';
+  var teamChips = state.ui.ppeTeamOrder ? ppeTeamOrderHTML() : ppeTeamChipsHTML(teamF);
 
   var excl = tg.off.map(function (x) { return esc(x.p.name) + '(휴무)'; })
     .concat(tg.absent.map(function (x) { return esc(x.p.name) + '(미출근)'; }));

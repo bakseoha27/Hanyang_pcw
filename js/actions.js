@@ -648,11 +648,13 @@ function pfAttPreview() {
   var tpv = $('#pf_type') ? $('#pf_type').value : '';
   if (tpv === 'support' || tpv === 'shop') {
     parts.push(workTypeBadge(tpv) + ' <b>' + workTypeLabel(tpv) + '</b> 근무로 저장됩니다 <span class="muted">(기본 1공수 · 시간은 여기서 고칠 수 있음)</span>');
+  } else if (tpv === 'edu') {
+    parts.push(workTypeBadge('edu') + ' <b>교육중</b> — 현장 출근·공수 기록을 지우고 <b>0공수</b>로 저장합니다 <span class="muted">(총원·출력·미출근에서 빠짐)</span>');
   }
   if (iv) {
     parts.push('예상 공수 <b>' + fmtGs(ov ? calcGongsu(iv, ov) : 1) + '공수</b>' +
       (iv !== '07:00' || ov !== '17:00' ? ' <span class="muted">(' + iv + ' ~ ' + (ov || '미퇴근') + ')</span>' : ''));
-  } else {
+  } else if (tpv !== 'edu') {
     parts.push('<span class="muted">출근 시각을 넣으면 공수가 계산됩니다</span>');
   }
   if (p) {
@@ -680,6 +682,30 @@ function bulkApplyNow() {
   var ids = b.ids || [];
   var date = b.date;
   if (!ids.length) { toast('적용할 인원이 없습니다.'); return; }
+  /* 교육중 일괄 — 출퇴근 없이 유형만 남긴다 (0공수 · 총원·출력 제외 · v33) */
+  if (b.kind === 'edu') {
+    var rowsE = [], skipped = 0;
+    ids.forEach(function (id) {
+      var p = personById(id);
+      if (!p) { return; }
+      if (leaveOn(p, date)) { skipped++; return; }
+      p.attendance = p.attendance || {};
+      p.attendance[date] = { in: '', out: '', inEdited: false, outEdited: false, type: 'edu' };
+      rowsE.push({
+        worker_id: id, work_date: date, check_in: null, check_out: null,
+        in_edited: false, out_edited: false, gongsu: 0, work_type: 'edu'
+      });
+    });
+    bulkSel = {};
+    bulkPending = null;
+    closeSheet();
+    render();
+    saveAttendanceBulk(rowsE, '교육중 일괄 지정');
+    toast('<b>' + rowsE.length + '명</b> ' + longDate(date) + ' <b>교육중</b> 표시 완료<br>0공수 · 총원·출력·미출근에서 빠졌습니다' +
+      (skipped ? '<br>휴무 신청 ' + skipped + '명은 그대로 두었습니다' : ''));
+    setTimeout(function () { refresh(true); }, 700);
+    return;
+  }
   if (b.kind === 'leave') {
     var leaveRows = [];
     ids.forEach(function (id) {
@@ -717,7 +743,7 @@ function bulkApplyNow() {
       worker_id: id, work_date: date,
       check_in: toIso(date, b.in), check_out: toIso(date, b.out),
       in_edited: false, out_edited: false, gongsu: gs,
-      work_type: (b.type === 'support' || b.type === 'shop') ? b.type : null
+      work_type: workTypeOk(b.type) ? b.type : null
     };
   });
   ids.forEach(function (id) {
@@ -820,7 +846,14 @@ function applyAttTime(p, inVal, outVal, dateOpt, typeOpt) {
   var k = dateOpt || todayKey();
   if (!p.attendance[k]) { p.attendance[k] = { in: '', out: '', inEdited: false, outEdited: false, type: '' }; }
   var a = p.attendance[k];
-  if (typeOpt !== undefined) { a.type = (typeOpt === 'support' || typeOpt === 'shop') ? typeOpt : ''; }   /* 일반/지원/외부샵장 */
+  if (typeOpt !== undefined) { a.type = workTypeOk(typeOpt) ? typeOpt : ''; }   /* 일반/지원/외부샵장/교육중 */
+  /* 교육중 — 현장 출근·공수 기록 없이 유형만 남긴다 (v33) */
+  if (a.type === 'edu') {
+    var lvE = leaveOn(p, k);
+    if (lvE) { return '이 날짜에 <b>휴무</b>가 있어요. 휴무를 먼저 취소한 뒤 교육중으로 바꿔 주세요.'; }
+    a.in = ''; a.out = ''; a.inEdited = false; a.outEdited = false;
+    return null;
+  }
   var nIn = String(inVal || '').slice(0, 5);
   var nOut = String(outVal || '').slice(0, 5);
   if (!nIn && nOut) { return '출근 시각을 먼저 입력해 주세요.'; }
@@ -884,7 +917,7 @@ function proxyKindSync() {
   var kind = $('#lp_kind') ? $('#lp_kind').value : 'leave';
   var box = $('#lp_times');
   var hint = $('#lp_hint');
-  if (box) { box.classList.toggle('hide', kind === 'leave'); }
+  if (box) { box.classList.toggle('hide', kind === 'leave' || kind === 'edu'); }
   var def = kind === 'early' ? { in: '07:00', out: '11:00' } : (WORK_TIME_DEFAULT[kind] || null);
   if (def) {
     if ($('#lp_start')) { $('#lp_start').value = def.in; }
@@ -895,6 +928,8 @@ function proxyKindSync() {
     hint.innerHTML = '등록하면 그 날 근태 기록이 지워지고 <b>0공수(휴무)</b>로 바뀝니다.';
   } else if (kind === 'early') {
     hint.innerHTML = '신청한 시간만 근무한 것으로 근태를 바꾸고 <b>조퇴 승인</b>으로 저장합니다.';
+  } else if (kind === 'edu') {
+    hint.innerHTML = '그 날 근태를 <b>교육중</b>으로 저장합니다 · 현장 출퇴근 기록 없이 <b>0공수</b> · <b>총원·출력·미출근에서 빠집니다</b>.';
   } else {
     hint.innerHTML = '그 날 근태를 <b>' + workTypeLabel(kind) + '(07:00~17:00 · 1공수)</b>로 저장합니다. 시간은 나중에 <b>인원 상세 → 근태 저장/수정</b>에서 고칠 수 있습니다.';
   }
@@ -912,6 +947,7 @@ function openLeaveProxySheet() {
     '<option value="early">조퇴 (신청 시간만 근무)</option>' +
     '<option value="support">지원 (07:00~17:00 · 1공수)</option>' +
     '<option value="shop">외부샵장 (07:00~17:00 · 1공수)</option>' +
+    '<option value="edu">교육중 (현장 공수 0 · 총원 제외)</option>' +
     '</select></label>' +
     '<label class="field"><span>인원 <span class="muted" style="font-weight:700">(팀 / 이름 · 가나다순)</span></span><select id="lp_worker">' + opts + '</select></label>' +
     '<label class="field"><span>날짜</span><input type="date" id="lp_date" min="' + todayKey() + '" value="' + todayKey() + '"></label>' +
@@ -940,7 +976,7 @@ function eduSheetListHTML(kind) {
   var planDate = eduSheetPlanDate();
   var list, head, none;
   if (kind === 'now') {
-    list = eduNowList(tk);
+    list = eduNowRows(tk);
     head = longDate(tk) + ' 교육 중';
     none = '오늘 교육 중인 인원이 없습니다.';
   } else if (kind === 'cancel') {
@@ -962,7 +998,7 @@ function eduSheetListHTML(kind) {
 }
 function eduSheetBody(kind) {
   var planDate = eduSheetPlanDate();
-  return '<div class="hint">신규자 서류관리의 교육 명단입니다 · 이 인원은 <b>총원·출력에서 빠집니다</b> · 상태·날짜는 신규자 서류관리에서 고칩니다.</div>' +
+  return '<div class="hint">신규자 서류관리 교육 명단 + 앱에서 <b>교육중</b>으로 지정한 인원입니다 · 이 인원은 <b>총원·출력·미출근에서 빠집니다</b> · 교육 일정은 신규자 서류관리에서 고칩니다.</div>' +
     (kind === 'plan'
       ? '<div class="edu-datebar">' +
         '<input type="date" id="eduSheetDate" value="' + esc(planDate) + '" aria-label="교육 날짜로 보기">' +
@@ -1462,6 +1498,7 @@ var ACTIONS = {
     var p = me();
     if (!p) { return; }
     var k = todayKey();
+    if (attTypeOf(p, k) === 'edu') { toast('오늘은 <b>교육중</b>으로 등록되어 있어요.<br>현장 출근 기록은 필요 없습니다 (공수 0)'); return; }
     if (!p.attendance[k]) { p.attendance[k] = { in: '', out: '', inEdited: false, outEdited: false }; }
     if (p.attendance[k].in) { toast('이미 출근 기록이 있어요 · ' + p.attendance[k].in); return; }
     var lv = leaveOn(p, k);
@@ -1677,7 +1714,25 @@ var ACTIONS = {
     if (!r) {
       r = kind === 'leave' ? '관리자 대리 등록'
         : kind === 'early' ? '관리자 대리 등록(조퇴)'
-          : (kind === 'support' ? '지원' : '외부샵장');
+          : kind === 'edu' ? '교육중'
+            : (kind === 'support' ? '지원' : '외부샵장');
+    }
+
+    /* ---- ①-2 교육중 : 현장 출퇴근 없이 유형만 저장 · 0공수 · 총원·출력 제외 (v33) ---- */
+    if (kind === 'edu') {
+      if (leaveOn(w, d)) {
+        toast('<b>' + esc(w.name) + '</b> 님 ' + longDate(d) + '에 <b>휴무</b>가 있어요.<br>휴무를 먼저 취소한 뒤 등록해 주세요.');
+        return;
+      }
+      w.attendance = w.attendance || {};
+      w.attendance[d] = { in: '', out: '', inEdited: false, outEdited: false, type: 'edu' };
+      saveAttendance(w, d, '교육중 대리 등록');
+      closeSheet();
+      render();
+      openLeaveManageSheet();
+      toast('<b>' + esc(w.name) + '</b> 님 ' + longDate(d) + ' <b>교육중</b> 등록<br>현장 공수 0 · <b>총원·출력·미출근에서 빠집니다</b>');
+      setTimeout(function () { refresh(true); }, 700);
+      return;
     }
 
     /* ---- ① 지원 · 외부샵장 : 근태(attendance)에만 저장 · 기본 1공수(07:00~17:00) ----
@@ -2028,6 +2083,16 @@ var ACTIONS = {
     }
 
     var inHM = '', outHM = '', label = '', wtType = '';
+    if (val === 'edu') {
+      /* 교육중 — 출퇴근 없이 유형만 · 0공수 · 총원·출력 제외 (v33) */
+      var leaveIdsE = ids.filter(function (id) { return !!leaveOn(personById(id), date); });
+      var msgE = '<b>' + ids.length + '명</b>을 ' + longDate(date) + ' <b>교육중</b>으로 표시합니다.<br>현장 출퇴근 기록은 지우고 <b>0공수</b> · <b>총원·출력·미출근에서 빠집니다</b>.' +
+        '<br>나중에 근무 유형을 <b>일반</b>으로 되돌리면 바로 복구됩니다.';
+      if (leaveIdsE.length) { msgE += '<br>휴무 신청이 있는 <b>' + leaveIdsE.length + '명</b>은 제외합니다.'; }
+      bulkPending = { kind: 'edu', ids: ids, date: date };
+      confirmSheet('교육중으로 표시할까요?', msgE, '교육중', 'bulkGsDo', '', true);
+      return;
+    }
     if (val === 'custom') {
       inHM = $('#bulk_in') ? $('#bulk_in').value : '';
       outHM = $('#bulk_out') ? $('#bulk_out').value : '';
@@ -2065,6 +2130,24 @@ var ACTIONS = {
   },
   bulkGsDo: function () { bulkApplyNow(); },
   openPerson: function (el) { openPerson(el.getAttribute('data-id')); },
+  /* 총원 칸(·총 인원 줄)을 누르면 인원별 출퇴근 목록으로 바로 내려간다 (v33) */
+  scrollPeople: function () {
+    var el = document.querySelector('[data-anchor="people"]');
+    if (!el) {
+      toast('인원별 출퇴근 목록을 찾지 못했어요.<br>전체 현황 화면에서 다시 눌러 주세요.');
+      return;
+    }
+    var bar = document.getElementById('topbar');
+    var gap = (bar ? bar.getBoundingClientRect().height : 0) + 10;
+    var y = el.getBoundingClientRect().top + (window.pageYOffset || document.documentElement.scrollTop || 0) - gap;
+    y = Math.max(0, y);
+    try { window.scrollTo({ top: y, behavior: 'smooth' }); }
+    catch (e) { window.scrollTo(0, y); }
+    el.classList.remove('flash-target');
+    void el.offsetWidth;
+    el.classList.add('flash-target');
+    setTimeout(function () { el.classList.remove('flash-target'); }, 1900);
+  },
   /* ----- 연락처 (기술인) : 시트 열기 · .vcf 내려받기 (읽기만 · DB 쓰기 없음) ----- */
   contactOpen: function (el) { openContactSheet(el.getAttribute('data-id')); },
   /* 개인 메모 저장 / 지우기 (worker_memos · author_id = 지금 로그인한 사람) */
@@ -2558,9 +2641,10 @@ var ACTIONS = {
       var wtDef = WORK_TIME_DEFAULT[tpSel];
       iv = iv || wtDef.in; ov = ov || wtDef.out;
     }
+    if (tpSel === 'edu') { iv = ''; ov = ''; }   /* 교육중 — 현장 출퇴근 없음 (v33) */
     var err = applyAttTime(p, iv, ov, d, tpSel);
     if (err) { toast(err + '<br>다시 확인해 주세요.'); return; }
-    saveAttendance(p, d, '출퇴근 시간 수정');
+    saveAttendance(p, d, tpSel === 'edu' ? '교육중 지정' : '출퇴근 시간 수정');
     var sb = $('#sheetBody');
     var keep = sb ? sb.scrollTop : 0;
     p.attendance = p.attendance || {};
@@ -2568,7 +2652,11 @@ var ACTIONS = {
     openPerson(p.id);
     if (sb) { sb.scrollTop = keep; }
     var a = p.attendance[d];
-    attSavedToast(a ? fmtGs(gongsuOf(a)) : '0', d, !!leaveOn(p, d));
+    if (tpSel === 'edu') {
+      toast('<b>' + esc(p.name) + '</b> 님 ' + longDate(d) + ' <b>교육중</b>으로 저장<br>현장 공수 0 · <b>총원·출력·미출근에서 빠집니다</b>');
+    } else {
+      attSavedToast(a ? fmtGs(gongsuOf(a)) : '0', d, !!leaveOn(p, d));
+    }
   },
 
   /* ----- 작업일보 (기술인) ----- */
@@ -3281,6 +3369,23 @@ var ACTIONS = {
     state.ui.ppeShown = PPE_SHOW_INIT; state.ui.ppeEarShown = PPE_SHOW_INIT;
     render();
   },
+  /* 보호구 팀 필터 순서 바꾸기 (v33) — ◀ ▶ 로 이동 · 이 기기에 저장 */
+  ppeMove: function (el) {
+    var id = el.getAttribute('data-team');
+    var d = parseInt(el.getAttribute('data-d'), 10) || 0;
+    var ids = ppeSortedTeams().map(function (t) { return t.id; });
+    var i = ids.indexOf(id);
+    var j = i + d;
+    if (i < 0 || j < 0 || j >= ids.length || !d) { return; }
+    var tmp = ids[i]; ids[i] = ids[j]; ids[j] = tmp;
+    ppeTeamOrderSave(ids);
+    render();
+  },
+  ppeOrderDone: function () {
+    state.ui.ppeTeamOrder = false;
+    render();
+    toast('팀 순서를 저장했어요 · 이 기기에서 계속 이 순서로 보입니다');
+  },
   ppeUnsigned: function () {
     state.ui.ppeUnsignedOnly = !state.ui.ppeUnsignedOnly;
     state.ui.ppePage = 1; state.ui.ppeEarPage = 1;
@@ -3662,7 +3767,41 @@ function downloadVcard(w) {
 /* =========================================================
    이벤트 · 시작
    ========================================================= */
+/* 보호구 팀 필터 — 꾹 누르기(0.48초)로 순서 바꾸기 모드 (v33)
+   · .ppe2-team[data-ppe-lp] 만 (전체는 고정)
+   · 손가락이 10px 넘게 움직이거나 손을 떼면 취소
+   · 모바일 WebView 는 pointer 이벤트가 없을 수 있어 touch 도 함께 본다 */
+var ppeLpTimer = null, ppeLpFiredAt = 0, ppeLpStartX = 0, ppeLpStartY = 0;
+function ppeLpBegin(e) {
+  var el = e.target && e.target.closest ? e.target.closest('.ppe2-team[data-ppe-lp]') : null;
+  if (!el) { return; }
+  if (state.ui.ppeTeamOrder) { return; }
+  ppeLpClear();
+  ppeLpStartX = e.clientX || 0; ppeLpStartY = e.clientY || 0;
+  ppeLpTimer = setTimeout(function () {
+    ppeLpTimer = null;
+    ppeLpFiredAt = Date.now();
+    state.ui.ppeTeamOrder = true;
+    render();
+    if (navigator.vibrate) { try { navigator.vibrate(18); } catch (err) { /* noop */ } }
+    toast('팀 순서 바꾸기 · <b>◀ ▶</b> 로 옮기고 <b>완료</b>를 누르세요');
+  }, 480);
+}
+function ppeLpMove(e) {
+  if (!ppeLpTimer) { return; }
+  var dx = Math.abs((e.clientX || 0) - ppeLpStartX), dy = Math.abs((e.clientY || 0) - ppeLpStartY);
+  if (dx > 10 || dy > 10) { ppeLpClear(); }
+}
+function ppeLpClear() {
+  if (ppeLpTimer) { clearTimeout(ppeLpTimer); ppeLpTimer = null; }
+}
+
 function onClick(e) {
+  /* 보호구 팀 버튼을 길게 누른 직후의 클릭은 팀 선택으로 번지지 않게 한다 (v33) */
+  if (ppeLpFiredAt && Date.now() - ppeLpFiredAt < 800) {
+    var lpEl = e.target.closest ? e.target.closest('.ppe2-teams') : null;
+    if (lpEl) { e.preventDefault(); return; }
+  }
   /* 인원 선택 체크박스는 상세 열기(data-act)로 번지지 않게 먼저 처리 */
   var tgt = e.target;
   if (tgt && tgt.matches && tgt.matches('input.bulk-chk')) {
@@ -3780,7 +3919,7 @@ function onChange(e) {
     var aa = pp ? (pp.attendance || {})[dd] : null;
     if ($('#pf_tin')) { $('#pf_tin').value = aa && aa.in ? aa.in : ''; }
     if ($('#pf_tout')) { $('#pf_tout').value = aa && aa.out ? aa.out : ''; }
-    if ($('#pf_type')) { $('#pf_type').value = (aa && (aa.type === 'support' || aa.type === 'shop')) ? aa.type : ''; }
+    if ($('#pf_type')) { $('#pf_type').value = (aa && workTypeOk(aa.type)) ? aa.type : ''; }
     pfAttPreview();
   }
   if (el.id === 'lp_kind') { proxyKindSync(); }
@@ -3832,6 +3971,24 @@ async function boot() {
   document.addEventListener('input', onInput);
   document.addEventListener('change', onChange);
   document.addEventListener('keydown', onKey);
+  /* 보호구 팀 필터 꾹 누르기 (v33) */
+  document.addEventListener('pointerdown', ppeLpBegin, true);
+  document.addEventListener('pointermove', ppeLpMove, true);
+  document.addEventListener('pointerup', ppeLpClear, true);
+  document.addEventListener('pointercancel', ppeLpClear, true);
+  document.addEventListener('touchstart', function (e) {
+    var t = e.touches && e.touches[0];
+    if (t) { ppeLpBegin({ target: e.target, clientX: t.clientX, clientY: t.clientY }); }
+  }, true);
+  document.addEventListener('touchmove', function (e) {
+    var t = e.touches && e.touches[0];
+    if (t) { ppeLpMove({ clientX: t.clientX, clientY: t.clientY }); }
+  }, true);
+  document.addEventListener('touchend', ppeLpClear, true);
+  document.addEventListener('touchcancel', ppeLpClear, true);
+  document.addEventListener('contextmenu', function (e) {
+    if (e.target && e.target.closest && e.target.closest('.ppe2-team[data-ppe-lp]')) { e.preventDefault(); }
+  }, true);
   setInterval(function () {
     var el = document.getElementById('liveClock');
     if (el) { el.textContent = nowHM(); }
