@@ -1632,6 +1632,56 @@ var ACTIONS = {
     openSettings(p);
     toast('휴무 신청을 정정했어요 · ' + longDate(d));
   },
+  /* ----- 관리자·팀장 : 휴무 날짜 수정 (2026-12-02 · pcw-site-v37) ----- */
+  leaveDateEdit: function (el) {
+    if (!canManage()) { toast('관리자·팀장만 휴무 날짜를 바꿀 수 있습니다.'); return; }
+    var f = leaveFind(el.getAttribute('data-id'));
+    if (!f) { toast('휴무 내역을 찾지 못했어요 · 새로고침 후 다시 시도해 주세요.'); return; }
+    openLeaveDateEdit(f.l, f.p, el.getAttribute('data-src') || 'mgr');
+  },
+  leaveDateQuick: function (el) {
+    var inp = $('#lvd_date');
+    if (!inp) { return; }
+    inp.value = todayKeyAdd(parseInt(el.getAttribute('data-d'), 10) || 0);
+    var box = $('#lvd_warn');
+    if (box) { box.innerHTML = ''; }
+  },
+  leaveDateBack: function () { openLeaveManageSheet(); },
+  leaveDateSave: function (el) {
+    if (!canManage()) { toast('관리자·팀장만 휴무 날짜를 바꿀 수 있습니다.'); return; }
+    var f = leaveFind(el.getAttribute('data-id'));
+    if (!f) { toast('휴무 내역을 찾지 못했어요 · 새로고침 후 다시 시도해 주세요.'); return; }
+    var d = $('#lvd_date') ? $('#lvd_date').value : '';
+    var src = el.getAttribute('data-src') || 'mgr';
+    var warn = $('#lvd_warn');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d))) { toast('바꿀 휴무 날짜를 선택해 주세요.'); return; }
+    if (d === f.l.date) { toast('이미 그 날짜로 되어 있어요.'); return; }
+    /* 같은 사람 · 바꾸려는 날짜에 이미 대기·승인 휴무가 있으면 중복이라 막는다 */
+    var dup = leaveDateDup(f.p, f.l, d);
+    if (dup) {
+      if (warn) {
+        warn.innerHTML = '<div class="hint" style="color:#B42318;margin-top:8px">이미 ' + longDate(d) + '에 <b>' +
+          leaveStatusLabel(dup.status || 'pending') + '</b> 휴무가 있습니다. 그 휴무를 먼저 취소하거나 반려한 뒤 바꿔 주세요.</div>';
+      }
+      toast('<b>' + esc(f.p.name) + '</b> 님은 이미 ' + mdLabel(d) + '에 휴무가 있어요.<br>중복이라 바꿀 수 없습니다');
+      return;
+    }
+    var before = f.l.date;
+    moveLeaveDate(f.p, f.l, d).then(function (r) {
+      if (!r.ok && !r.retry && !r.network) {
+        toast('휴무 날짜를 바꾸지 못했어요 · ' + esc(r.error || '권한을 확인해 주세요'));
+        if (warn) { warn.innerHTML = '<div class="hint" style="color:#B42318;margin-top:8px">저장 실패 · ' + esc(r.error || '권한을 확인해 주세요') + '</div>'; }
+        return;
+      }
+      closeSheet();
+      render();
+      if (src === 'mgr') { openLeaveManageSheet(); }
+      toast('<b>' + esc(f.p.name) + '</b> 님 휴무를 <b>' + longDate(d) + '</b>로 바꿨어요' +
+        '<br><span class="muted">' + shortDate(before) + ' → ' + shortDate(d) + ' · 총원·휴무·출력·공수에 바로 반영</span>');
+      setTimeout(function () { refresh(true); }, 600);
+    });
+  },
+
   askCancelLeave: function (el) {
     var p = me();
     var l = leaveById(p, el.getAttribute('data-id'));

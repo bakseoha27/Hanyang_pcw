@@ -1519,6 +1519,31 @@ function decideLeave(l, status, byId, reason) {
   });
 }
 
+/* ---------- 휴무 날짜(leave_date)만 관리자가 바로 수정 (2026-12-02 · pcw-site-v37) ----------
+   · 잘못 등록한 휴무의 날짜를 관리자·팀장 화면에서 고친다.
+   · INSERT 가 아니라 PATCH 만 하므로 leaves 의 푸시 트리거(trg_push_leave = AFTER INSERT → pg_net → send-push)를
+     타지 않는다. 새 행을 만들지 않으니 관리자·팀장 기기에 휴무 알람이 다시 가지 않는다.
+   · 승인 상태·사유·보고 대상은 건드리지 않고 leave_date 한 칸만 보낸다.
+   · 총원·휴무·출력·공수는 모두 p.leaves[].date 로 그때그때 계산하므로 render() 한 번이면 화면이 맞는다. */
+function leaveDateDup(p, l, k) {
+  return (p.leaves || []).filter(function (x) {
+    if (x === l || x.id === l.id) { return false; }
+    return x.date === k && (x.status || 'pending') !== 'rejected';
+  })[0] || null;
+}
+function moveLeaveDate(p, l, k) {
+  var before = l.date;
+  l.date = k;                       /* 화면은 먼저 새 날짜로 */
+  return apiWrite({
+    m: 'PATCH', path: '/rest/v1/leaves?id=' + sbEq(l.id), prefer: 'return=minimal',
+    label: '휴무 날짜 수정', body: { leave_date: k }
+  }).then(function (r) {
+    /* 권한·형식 오류만 되돌린다. 끊김(retry·network)은 보관함에 들어가 다음 접속에 다시 보내진다 */
+    if (!r.ok && !r.retry && !r.network) { l.date = before; }
+    return r;
+  });
+}
+
 /* ---------- 조퇴 신청 (early_leaves · 2026-11-26 추가 · 날짜 선택 2026-11-27) ----------
    휴무(0공수)와 섞이지 않도록 별도 테이블. 신청하면 그 날 근태를 start~end 로 바꿔
    공수를 반영하고, 관리자가 반려하면 신청 전 상태(out 비움)로 되돌린다. */

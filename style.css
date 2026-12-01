@@ -614,6 +614,9 @@ a.btn{text-decoration:none;}
 .lv-btn.del{color:#B42318;background:var(--red-soft);}
 .lv-btn[disabled]{color:#98A2B3;background:#F2F4F7;pointer-events:none;}
 .lv-btn.ok{color:#027A48;background:var(--green-soft);}
+.lv-btn.date{color:#B54708;background:#FFFAEB;}          /* 휴무 날짜 수정 (v37) */
+.lv-btn.date.mini{padding:4px 7px;font-size:10px;border-radius:7px;font-weight:900;flex:0 0 auto;}
+.hc-edit{color:#B54708;background:#FFFAEB;}          /* 인원 현황 휴무 목록의 휴무 날짜 수정 (v37) */
 .lv-rej{color:#B42318;}
 .lvm-t{margin:10px 0 2px;font-size:12px;font-weight:900;color:#475467;letter-spacing:-.3px;}
 .lvm-t b{color:#0B2545;}

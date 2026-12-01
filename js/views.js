@@ -527,9 +527,10 @@ function adminLeaveRowHTML(x, withActs) {
     ' · 보고 ' + esc(leaveReportLabel(l.reportTo)) + '</div>' +
     (st === 'rejected' && l.rejectReason ? '<div class="lv-sub lv-rej">반려 사유 · ' + esc(l.rejectReason) + '</div>' : '') +
     '</div>' +
-    (withActs ? '<span class="lv-acts">' +
-      '<button class="lv-btn ok" data-act="leaveApprove" data-id="' + l.id + '">승인</button>' +
-      '<button class="lv-btn del" data-act="leaveRejectOpen" data-id="' + l.id + '">반려</button></span>' : '') +
+    (canManage() ? '<span class="lv-acts">' +
+      '<button class="lv-btn date" data-act="leaveDateEdit" data-id="' + l.id + '" data-src="mgr" title="휴무 날짜 수정">날짜</button>' +
+      (withActs ? '<button class="lv-btn ok" data-act="leaveApprove" data-id="' + l.id + '">승인</button>' +
+      '<button class="lv-btn del" data-act="leaveRejectOpen" data-id="' + l.id + '">반려</button>' : '') + '</span>' : '') +
     '</div>';
 }
 /* ---- 조퇴 신청 행 (관리자·팀장) ---- */
@@ -595,6 +596,27 @@ function adminLeaveManageHTML() {
 function openLeaveManageSheet() {
   openSheet('🏖️ 휴무·조퇴 관리 · 승인 / 반려', '<div id="leaveMgrBox">' + adminLeaveManageHTML() + '</div>',
     '<button class="btn btn-ghost" data-act="closeSheet">닫기</button>');
+}
+
+/* 관리자·팀장 — 휴무 날짜 수정 시트 (2026-12-02 · pcw-site-v37)
+   잘못 등록한 휴무의 날짜만 바꾼다. 사유·보고 대상·승인 상태는 그대로. */
+function openLeaveDateEdit(l, p, src) {
+  var st = l.status || 'pending';
+  var body = '<div class="muted" style="margin:-4px 0 8px">' + esc(p.name) + ' 님 · 지금 <b>' + longDate(l.date) + '</b> · ' +
+    esc(l.reason || '사유 없음') + ' · <span class="badge ' + leaveBadgeCls(st) + '">' + leaveStatusLabel(st) + '</span></div>' +
+    '<label class="field"><span>바꿀 휴무 날짜</span><input type="date" id="lvd_date" value="' + esc(l.date) + '"></label>' +
+    '<div class="pf-presets">' +
+    '<button class="chip" data-act="leaveDateQuick" data-d="-1">어제</button>' +
+    '<button class="chip" data-act="leaveDateQuick" data-d="0">오늘</button>' +
+    '<button class="chip" data-act="leaveDateQuick" data-d="1">내일</button>' +
+    '<button class="chip" data-act="leaveDateQuick" data-d="2">모레</button>' +
+    '</div>' +
+    '<div class="hint">저장하면 <b>바꾼 날짜는 휴무(0공수)</b>, 원래 날짜는 <b>휴무가 풀립니다.</b><br>' +
+    '사유·보고 대상·승인 상태는 그대로 두고 날짜만 바꿉니다. 휴무 알림은 새로 가지 않습니다.</div>' +
+    '<div id="lvd_warn"></div>';
+  openSheet('휴무 날짜 수정', body,
+    '<button class="btn btn-ghost" data-act="' + (src === 'mgr' ? 'leaveDateBack' : 'closeSheet') + '">취소</button>' +
+    '<button class="btn btn-primary" data-act="leaveDateSave" data-id="' + l.id + '" data-src="' + esc(src || 'mgr') + '">날짜 저장</button>');
 }
 
 function osNotifyLeave(n, first) {
@@ -1794,7 +1816,7 @@ function hcOffList(ps, k) {
   var out = [];
   ps.forEach(function (p) {
     var l = leaveOn(p, k);
-    if (l) { out.push({ name: p.name, reason: l.reason || '' }); }
+    if (l) { out.push({ id: l.id, name: p.name, reason: l.reason || '' }); }
   });
   return out.sort(function (a, b) { return a.name.localeCompare(b.name, 'ko'); });
 }
@@ -1851,7 +1873,9 @@ function adminHeadcountCard() {
   var offList = offs.length
     ? '<div class="hc-list">' + offs.map(function (o) {
       return '<div class="hc-row"><span class="hc-name">' + esc(o.name) + '</span>' +
-        '<span class="hc-sub">' + (o.reason ? '(' + esc(o.reason) + ')' : '(사유 미입력)') + '</span></div>';
+        '<span class="hc-sub">' + (o.reason ? '(' + esc(o.reason) + ')' : '(사유 미입력)') + '</span>' +
+        (canManage() ? '<button class="hc-copy hc-copy-mini hc-edit" data-act="leaveDateEdit" data-id="' + o.id + '" data-src="hc" title="휴무 날짜 수정">날짜</button>' : '') +
+        '</div>';
     }).join('') + '</div>'
     : '';
 
@@ -2677,7 +2701,9 @@ function attBlockHTML(p, scope) {
     if (d.leave) {
       return '<div class="att-tr">' + left +
         '<span class="at dim">--:--</span><span class="at dim">--:--</span>' +
-        '<span class="ab"><span class="gs-badge off">0</span><span class="badge b-off2">휴무 · ' + esc(d.leave.reason) + '</span></span></div>';
+        '<span class="ab"><span class="gs-badge off">0</span><span class="badge b-off2">휴무 · ' + esc(d.leave.reason) + '</span>' +
+        (scope === 'admin' && canManage() ? '<button class="lv-btn date mini" data-act="leaveDateEdit" data-id="' + d.leave.id + '" data-src="person" title="휴무 날짜 수정">날짜</button>' : '') +
+        '</span></div>';
     }
     var a = d.att;
     var gs = gongsuOf(a);
