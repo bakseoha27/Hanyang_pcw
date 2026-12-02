@@ -607,7 +607,7 @@ function resFilePicked(input) {
   }
 }
 function openResourceNew() {
-  if (!canManage()) { toast('관리자·팀장만 자료를 올릴 수 있습니다.'); return; }
+  if (!canManageResources()) { toast('관리자·팀장만 자료를 올릴 수 있습니다.'); return; }
   var cur = (state.ui.resCat && state.ui.resCat !== 'all') ? state.ui.resCat : 'drawing';
   var body = '<div class="muted" style="margin:-4px 0 10px">도면 · 기타정보 · 안내를 올리면 기술인 <b>자료</b> 탭에 바로 보입니다.</div>' +
     '<label class="field"><span>제목</span><input id="rs_title" maxlength="80" placeholder="예) P5 4F 배관 도면 (Rev.3)"></label>' +
@@ -664,7 +664,7 @@ function openResource(id, keepPdf) {
   }
   openSheet('자료', body,
     '<button class="btn btn-ghost" data-act="closeSheet">닫기</button>' +
-    (canManage() ? '<button class="btn btn-danger" data-act="resDel" data-id="' + r.id + '">삭제</button>' : ''));
+    (canManageResources() ? '<button class="btn btn-danger" data-act="resDel" data-id="' + r.id + '">삭제</button>' : ''));
 }
 
 /* ---------------- PDF 업로드 (Storage) ----------------
@@ -3061,7 +3061,7 @@ var ACTIONS = {
   resOpen: function (el) { openResource(el.getAttribute('data-id')); },
   resNew: function () { openResourceNew(); },
   resSave: async function () {
-    if (!canManage()) { toast('관리자·팀장만 자료를 올릴 수 있습니다.'); return; }
+    if (!canManageResources()) { toast('관리자·팀장만 자료를 올릴 수 있습니다.'); return; }
     if (resUploading) { toast('다른 자료를 올리는 중입니다.<br>잠시만 기다려 주세요.'); return; }
     var title = ($('#rs_title') ? $('#rs_title').value : '').trim();
     var cat = ($('#rs_cat') ? $('#rs_cat').value : 'info');
@@ -3125,7 +3125,7 @@ var ACTIONS = {
   },
   resPdfToggle: function (el) { openResource(el.getAttribute('data-id'), true); },
   resDel: function (el) {
-    if (!canManage()) { toast('관리자·팀장만 삭제할 수 있습니다.'); return; }
+    if (!canManageResources()) { toast('관리자·팀장만 삭제할 수 있습니다.'); return; }
     var id = el.getAttribute('data-id');
     var r = state.resources.filter(function (x) { return x.id === id; })[0];
     confirmSheet('자료를 삭제할까요?',

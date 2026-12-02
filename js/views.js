@@ -1451,7 +1451,7 @@ function resRowHTML(r, canEdit) {
     '<span class="res-go">›</span></div>';
 }
 function resourcesView() {
-  var canEdit = canManage();
+  var canEdit = canManageResources();
   var cat = state.ui.resCat || 'all';
   var all = state.resources.slice().sort(function (a, b) {
     if (a.addedAt !== b.addedAt) { return a.addedAt < b.addedAt ? 1 : -1; }

@@ -1165,6 +1165,10 @@ function canManage() {
   var p = me();
   return !!(p && (p.admin || p.role === 'leader'));
 }
+/* 자료실 등록·삭제 — 관리자 화면 · 팀장 화면에서만 (기술인 화면에서는 관리 요소를 그리지 않는다) */
+function canManageResources() {
+  return canManage() && (state.role === 'admin' || state.role === 'manager');
+}
 function isLeaderOnly() {
   var p = me();
   return !!(p && !p.admin && p.role === 'leader');
