@@ -1834,7 +1834,7 @@ a.btn{text-decoration:none;}
 .rz-btn:active{background:#F1F5FF;border-color:#C7D7FE;}
 .rz-lab{min-width:48px;text-align:center;font-size:12px;font-weight:900;color:#475467;}
 .res-view{max-height:60vh;overflow:auto;border:1px solid var(--line);border-radius:12px;background:#F8FAFC;
-  -webkit-overflow-scrolling:touch;}
+  -webkit-overflow-scrolling:touch;touch-action:pan-x pan-y pinch-zoom;}
 .res-view img{display:block;width:100%;height:auto;max-width:none;transition:width .12s ease;}
 .res-pick{margin-top:10px;}
 
