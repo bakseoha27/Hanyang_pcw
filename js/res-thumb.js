@@ -169,5 +169,7 @@ function resThumbFail(url) {
     el.classList.remove('wait');
     el.classList.add('fail');
     el.removeAttribute('data-pdfthumb');
+    var tag = el.querySelector('.rc-tag');
+    if (tag) { tag.remove(); }   /* 가운데 PDF 글자와 겹치지 않게 */
   });
 }

@@ -1466,7 +1466,8 @@ function resPrevHTML(r) {
       return '<div class="rc-prev cut"><img src="' + cached + '" alt=""><span class="rc-tag">PDF</span></div>';
     }
     return '<div class="rc-prev wait" data-pdfthumb="' + esc(r.url) + '">' +
-      '<span class="rc-ext">PDF</span><span class="rc-spin"></span><span class="rc-tag">PDF</span></div>';
+      '<span class="rc-ext">PDF</span><span class="rc-nopv">미리보기 없음</span>' +
+      '<span class="rc-spin"></span><span class="rc-tag">PDF</span></div>';
   }
   if (!r.url) {
     /* 파일 없이 제목·설명만 올린 자료 — 설명을 미리보기 칸에 그대로 보여 준다 */
