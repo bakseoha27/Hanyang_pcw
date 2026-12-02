@@ -3168,6 +3168,7 @@ var ACTIONS = {
       ' <b>' + (s.pre[k] ? '완료' : '해제') + '</b> · ' + n + '/3' + (n === 3 ? '<br>전날 준비 완료!' : ''));
   },
   orderFilter: function (el) { state.ui.orderFilter = el.getAttribute('data-f') || 'all'; render(); },
+  orderMonth: function (el) { state.ui.orderMonth = el.getAttribute('data-m') || 'all'; render(); },
   orderNew: function () { openOrderSheet(''); },
   orderEdit: function (el) { openOrderSheet(el.getAttribute('data-id')); },
   orderReceived: function (el) {
@@ -3181,7 +3182,7 @@ var ACTIONS = {
       body: { received: o.received, received_at: o.received ? o.receivedAt : null }
     });
     render();
-    toast(o.received ? '✅ <b>' + esc(o.item) + '</b> 입고 완료' : '<b>' + esc(o.item) + '</b> 입고 대기로 되돌렸어요');
+    toast(o.received ? '✅ <b>' + esc(o.item) + '</b> 완료' : '<b>' + esc(o.item) + '</b> 입고 중으로 되돌렸어요');
   },
   orderDel: function (el) {
     if (!liftEditOk()) { return; }
@@ -3202,33 +3203,101 @@ var ACTIONS = {
     if (!liftEditOk()) { return; }
     var id = el.getAttribute('data-id') || '';
     var date = ($('#of_date').value || '').trim();
-    var item = ($('#of_item').value || '').trim();
-    var qty = ($('#of_qty').value || '').trim();
-    var vendor = ($('#of_vendor').value || '').trim();
-    var memo = ($('#of_memo').value || '').trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('주문일을 선택해 주세요.'); return; }
-    if (!item) { toast('품명을 입력해 주세요.'); return; }
+    var blocks = orderSheetRows(), made = [], bad = '';
+    blocks.forEach(function (b) {
+      var r = readOrderBlock(b);
+      if (!r.item && !r.lines.length && !r.memo) { return; }
+      if (!r.item) { bad = bad || '품명을 입력해 주세요.'; return; }
+      made.push(r);
+    });
+    if (bad) { toast(bad); return; }
+    if (!made.length) { toast('품명을 입력해 주세요.'); return; }
+
     if (id) {
       var o = orderById(id);
       if (!o) { closeSheet(); render(); return; }
-      o.date = date; o.item = item; o.qty = qty; o.vendor = vendor; o.memo = memo;
+      var one = made[0];
+      var sq = orderSpecQty(one.lines);
+      o.date = date; o.item = one.item; o.spec = sq.spec; o.qty = sq.qty; o.memo = one.memo;
+      /* 업체 칸은 없어졌다 — 규격은 새 spec 컬럼이 생기기 전까지 기존 vendor 칸에 담는다 */
       apiWrite({
         m: 'PATCH', path: '/rest/v1/material_orders?id=' + sbEq(id), prefer: 'return=minimal', label: '주문 수정',
-        body: { order_date: date, item_name: item, qty: qty || null, vendor: vendor || null, memo: memo || null }
+        body: { order_date: date, item_name: one.item, qty: sq.qty || null, vendor: sq.spec || null, memo: one.memo || null }
       });
       toast('주문 내역을 수정했어요');
     } else {
-      var no = { id: uuid(), date: date, item: item, qty: qty, vendor: vendor, memo: memo, received: false, receivedAt: '', by: me() ? me().name : '' };
-      state.materialOrders.push(no);
+      var by = me() ? me().name : '';
+      made.forEach(function (r) {
+        var sq = orderSpecQty(r.lines);
+        r.out = { id: uuid(), date: date, item: r.item, spec: sq.spec, qty: sq.qty, memo: r.memo, received: false, receivedAt: '', by: by };
+        state.materialOrders.push(r.out);
+      });
       apiWrite({
         m: 'POST', path: '/rest/v1/material_orders', prefer: 'return=minimal', label: '주문 등록',
-        body: { id: no.id, order_date: date, item_name: item, qty: qty || null, vendor: vendor || null, memo: memo || null, created_by: no.by || null }
+        body: made.map(function (r) {
+          var n = r.out;
+          return { id: n.id, order_date: n.date, item_name: n.item, qty: n.qty || null, vendor: n.spec || null, memo: n.memo || null, created_by: n.by || null };
+        })
       });
-      toast('<b>' + esc(item) + '</b> 주문을 등록했어요 · 입고 대기');
+      toast(made.length > 1
+        ? '품목 <b>' + made.length + '건</b>을 한 번에 등록했어요 · 입고 중'
+        : '<b>' + esc(made[0].item) + '</b> 주문을 등록했어요 · 입고 중');
     }
     state.materialOrders.sort(function (a, b) { return a.date === b.date ? (a.item < b.item ? -1 : 1) : (a.date < b.date ? 1 : -1); });
     closeSheet();
     render();
+  },
+  /* 품목 줄 · 규격 줄 추가/빼기 (등록·수정 시트) */
+  orderRowAdd: function () {
+    var box = $('#of_rows');
+    if (!box) { return; }
+    var next = 0;
+    orderSheetRows().forEach(function (r) { next = Math.max(next, parseInt(r.getAttribute('data-i'), 10) + 1); });
+    box.insertAdjacentHTML('beforeend', orderItemRow(next, null));
+    orderRowsSync();
+    var rows = orderSheetRows();
+    var input = rows.length ? rows[rows.length - 1].querySelector('[data-f="item"]') : null;
+    if (input) { try { input.focus(); } catch (e) { /* noop */ } }
+  },
+  orderRowDel: function (el) {
+    var row = el.closest('.of-row');
+    if (!row) { return; }
+    var rows = orderSheetRows();
+    if (rows.length <= 1) {
+      rows.forEach(function (r) {
+        ['item', 'memo'].forEach(function (k) { var i = r.querySelector('[data-f="' + k + '"]'); if (i) { i.value = ''; } });
+        Array.prototype.forEach.call(r.querySelectorAll('.of-line'), function (ln, n) {
+          if (n === 0) {
+            ['spec', 'qty'].forEach(function (k) { var i = ln.querySelector('[data-f="' + k + '"]'); if (i) { i.value = ''; } });
+          } else { ln.parentNode.removeChild(ln); }
+        });
+      });
+    } else {
+      row.parentNode.removeChild(row);
+    }
+    orderRowsSync();
+  },
+  orderLineAdd: function (el) {
+    var row = el.closest('.of-row');
+    var box = row ? row.querySelector('[data-lines]') : null;
+    if (!box) { return; }
+    box.insertAdjacentHTML('beforeend', orderLineHTML(box.children.length, {}));
+    orderRowsSync();
+    var ins = box.lastElementChild ? box.lastElementChild.querySelector('[data-f="spec"]') : null;
+    if (ins) { try { ins.focus(); } catch (e) { /* noop */ } }
+  },
+  orderLineDel: function (el) {
+    var line = el.closest('.of-line');
+    var row = el.closest('.of-row');
+    if (!line || !row) { return; }
+    var lines = row.querySelectorAll('.of-line');
+    if (lines.length <= 1) {
+      ['spec', 'qty'].forEach(function (k) { var i = line.querySelector('[data-f="' + k + '"]'); if (i) { i.value = ''; } });
+    } else {
+      line.parentNode.removeChild(line);
+    }
+    orderRowsSync();
   },
   toolFilter: function (el) { state.ui.toolFilter = el.getAttribute('data-f') || 'all'; render(); },
   toolNew: function () { openToolSheet(''); },
@@ -3616,21 +3685,118 @@ function openLiftSheet(kind, id) {
     '<button class="btn btn-ghost" data-act="closeSheet">취소</button>' +
     '<button class="btn btn-primary" data-act="liftSave" data-kind="' + kind + '" data-id="' + (id || '') + '">저장</button>');
 }
+/*   ― 한 날짜에 여러 품목 · 한 품목에 규격×수량 여러 줄 (v38) */
+function orderSheetRows() {
+  return Array.prototype.slice.call(document.querySelectorAll('#of_rows .of-row'));
+}
+/* 규격 줄 하나 — 규격 + 수량 (+ 빼기) */
+function orderLineHTML(n, line) {
+  line = line || {};
+  return '<div class="of-line">' +
+    '<label class="field of-spec"><span>규격</span><input data-f="spec" value="' + esc(line.spec || '') + '" placeholder="예) 100A"></label>' +
+    '<label class="field of-qty"><span>수량</span><input data-f="qty" value="' + esc(line.qty || '') + '" placeholder="예) 3개"></label>' +
+    '<button type="button" class="of-line-del" data-act="orderLineDel" aria-label="이 규격 줄 빼기">✕</button>' +
+    '</div>';
+}
+/* 품목 한 덩이 — 품명 · (규격×수량 줄들) · 비고 */
+function orderItemRow(i, o, lone) {
+  o = o || {};
+  var lines = (o.lines && o.lines.length) ? o.lines : [{ spec: o.spec || '', qty: o.qty || '' }];
+  return '<div class="of-row' + (lone ? ' lone' : '') + '" data-i="' + i + '">' +
+    (lone ? '' : '<div class="of-row-head"><span>품목 ' + (i + 1) + '</span>' +
+      '<button type="button" class="of-row-del" data-act="orderRowDel" aria-label="이 품목 줄 빼기">✕</button></div>') +
+    '<label class="field of-name"><span>품명</span><input data-f="item" value="' + esc(o.item || '') + '" placeholder="예) 직관클램프"></label>' +
+    '<div class="of-lines" data-lines="' + i + '">' + lines.map(function (l, n) { return orderLineHTML(n, l); }).join('') + '</div>' +
+    '<button type="button" class="of-line-add" data-act="orderLineAdd">＋ 규격 추가</button>' +
+    '<label class="field"><span>비고</span><input data-f="memo" value="' + esc(o.memo || '') + '" placeholder="예) 급한 건"></label>' +
+    '</div>';
+}
+/* 저장용 — 품명 · 비고 · [{규격, 수량}] (완전히 빈 줄은 버린다) */
+function readOrderBlock(b) {
+  var out = { item: (b.querySelector('[data-f="item"]').value || '').trim(), memo: (b.querySelector('[data-f="memo"]').value || '').trim(), lines: [] };
+  Array.prototype.forEach.call(b.querySelectorAll('.of-line'), function (ln) {
+    var sp = (ln.querySelector('[data-f="spec"]').value || '').trim();
+    var qt = (ln.querySelector('[data-f="qty"]').value || '').trim();
+    if (!sp && !qt) { return; }
+    out.lines.push({ spec: sp, qty: qt });
+  });
+  return out;
+}
+/* 규격 줄들 → DB 에 담을 규격/수량.
+   · 1줄이면 지금까지처럼 규격 · 수량을 따로 (카드에 규격 줄 + 수량 배지)
+   · 2줄 이상이면 `100A × 3개 · 300A × 3개` 한 덩이로 규격 칸에 담는다 */
+function orderSpecQty(lines) {
+  var ls = (lines || []).filter(function (l) { return l && (l.spec || l.qty); });
+  if (!ls.length) { return { spec: '', qty: '' }; }
+  if (ls.length === 1) { return { spec: ls[0].spec || '', qty: ls[0].qty || '' }; }
+  return {
+    spec: ls.map(function (l) {
+      return (l.spec && l.qty) ? (l.spec + ' × ' + l.qty) : (l.spec || l.qty);
+    }).join(' · '),
+    qty: ''
+  };
+}
+/* 저장된 규격 한 덩이를 규격 줄들로 되돌린다 (수정 시트) */
+function orderSpecLines(o) {
+  var sp = String((o && o.spec) || '');
+  if (sp.indexOf(' · ') >= 0 || sp.indexOf(' × ') >= 0) {
+    return sp.split('·').map(function (part) {
+      var t = part.trim();
+      var k = t.indexOf(' × ');
+      if (k < 0) { return { spec: t, qty: '' }; }
+      return { spec: t.slice(0, k).trim(), qty: t.slice(k + 3).trim() };
+    });
+  }
+  return [{ spec: sp, qty: (o && o.qty) || '' }];
+}
+/* 품목 번호 · 규격 줄 빼기 버튼 · ＋ 품목 추가 문구를 줄 수에 맞춘다 */
+function orderRowsSync() {
+  var rows = orderSheetRows();
+  rows.forEach(function (r, i) {
+    var lab = r.querySelector('.of-row-head span');
+    if (lab) { lab.textContent = '품목 ' + (i + 1); }
+    var del = r.querySelector('.of-row-del');
+    if (del) { del.setAttribute('aria-label', rows.length > 1 ? '이 품목 줄 빼기' : '품목 칸 비우기'); }
+    var lines = r.querySelectorAll('.of-line');
+    Array.prototype.forEach.call(lines, function (ln, n) {
+      var ld = ln.querySelector('.of-line-del');
+      if (ld) { ld.setAttribute('aria-label', lines.length > 1 ? '이 규격 줄 빼기' : '규격 칸 비우기'); }
+    });
+  });
+  var add = document.querySelector('.of-add');
+  if (add) { add.textContent = rows.length > 1 ? '＋ 품목 추가 · ' + rows.length + '개' : '＋ 품목 추가'; }
+  return rows.length;
+}
 function openOrderSheet(id) {
   if (!liftEditOk()) { return; }
   var o = id ? orderById(id) : null;
-  var body =
-    '<div class="sect">' +
-    '<label class="field"><span>주문일</span><input type="date" id="of_date" value="' + esc(o ? o.date : todayKey()) + '"></label>' +
-    '<label class="field"><span>품명</span><input id="of_item" value="' + esc(o ? o.item : '') + '" placeholder="예) 엘보 90A"></label>' +
-    '<label class="field"><span>수량</span><input id="of_qty" value="' + esc(o ? o.qty : '') + '" placeholder="예) 20개"></label>' +
-    '<label class="field"><span>업체</span><input id="of_vendor" value="' + esc(o ? o.vendor : '') + '" placeholder="예) ○○산업"></label>' +
-    '<label class="field"><span>비고</span><input id="of_memo" value="' + esc(o ? o.memo : '') + '" placeholder="예) 급한 건"></label>' +
-    '</div>' +
-    '<div class="hint">등록하면 <b>입고 대기</b>로 들어가고, 물건이 오면 목록에서 <b>✅ 입고 완료</b>로 바꿔 주세요.</div>';
-  openSheet('📦 자재 주문 ' + (id ? '수정' : '등록'), body,
+  var note = '<div class="hint">등록하면 <b>입고 중</b>으로 들어가고, 물건이 오면 <b>✓ 완료</b>를 눌러 주세요.</div>';
+  var body;
+  if (o) {
+    /* 수정 — 그 1건만 (주문일 · 품명 · 규격×수량 · 비고) */
+    body =
+      '<div class="sect">' +
+      '<label class="field"><span>주문일</span><input type="date" id="of_date" value="' + esc(o.date) + '"></label>' +
+      '</div>' +
+      '<div class="of-items" id="of_rows">' +
+      orderItemRow(0, { item: o.item, memo: o.memo, lines: orderSpecLines(o) }, true) +
+      '</div>' + note;
+  } else {
+    /* 등록 — 주문일 하나에 품목 줄 여러 개, 품목마다 규격×수량 줄 여러 개 */
+    body =
+      '<div class="sect">' +
+      '<label class="field"><span>주문일</span><input type="date" id="of_date" value="' + esc(todayKey()) + '"></label>' +
+      '</div>' +
+      '<div class="of-items">' +
+      '<div class="of-items-head"><b>품목</b><span class="muted">한 날짜에 여러 개를 한 번에 넣을 수 있어요</span></div>' +
+      '<div id="of_rows">' + orderItemRow(0, null) + '</div>' +
+      '<button class="of-add" data-act="orderRowAdd">＋ 품목 추가</button>' +
+      '</div>' + note;
+  }
+  openSheet('📦 자재 주문 ' + (o ? '수정' : '등록'), body,
     '<button class="btn btn-ghost" data-act="closeSheet">취소</button>' +
     '<button class="btn btn-primary" data-act="orderSave" data-id="' + (id || '') + '">저장</button>');
+  orderRowsSync();
 }
 function openToolSheet(id) {
   if (!liftEditOk()) { return; }

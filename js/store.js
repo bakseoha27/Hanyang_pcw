@@ -389,7 +389,10 @@ function buildState(d) {
   state.materialOrders = (d.materialOrders || []).map(function (o) {
     return {
       id: o.id, date: o.order_date, item: o.item_name || '', qty: o.qty || '',
-      vendor: o.vendor || '', memo: o.memo || '', received: !!o.received,
+      /* 규격 — 새 spec 컬럼이 생기면 그 값을, 아직 없으면 기존 vendor 칸을 쓴다.
+         (기존 material_orders 의 vendor 값은 2026-12-02 확인 결과 모두 null 이라 옛 업체명이 규격으로 보이지 않는다) */
+      spec: o.spec || o.vendor || '', vendor: o.vendor || '',
+      memo: o.memo || '', received: !!o.received,
       receivedAt: o.received_at || '', by: o.created_by || ''
     };
   }).sort(function (a, b) {

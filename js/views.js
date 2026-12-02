@@ -176,7 +176,7 @@ function renderTabs() {
 /* =========================================================
    이름 검색 · 공수 일괄 적용 (관리자·팀장 200명 규모)
    ========================================================= */
-var NAME_LISTS = ['dash', 'gongsu', 'teams', 'contacts'];
+var NAME_LISTS = ['dash', 'gongsu', 'teams', 'contacts', 'orders'];
 function normNameQ(s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); }
 function nameQuery(key) { return normNameQ(state.ui['q_' + key]); }
 function nameSearchHTML(key, ph) {
@@ -216,6 +216,21 @@ function applyNameFilters() {
     var cnt = document.querySelector('[data-count="' + key + '"]');
     if (cnt) { cnt.textContent = q ? shown + '명 표시 / 전체 ' + items.length + '명' : items.length + '명'; }
   });
+  /* 자재주문내역 — 품목이 모두 걸러진 날짜 칸은 통째로 숨기고, 다 걸러지면 안내 */
+  var obox = document.querySelector('[data-list="orders"]');
+  if (obox) {
+    var oq = nameQuery('orders'), ototal = 0;
+    Array.prototype.forEach.call(obox.querySelectorAll('.ord-day'), function (day) {
+      var any = 0;
+      Array.prototype.forEach.call(day.querySelectorAll('.ord-card'), function (card) {
+        if (!card.classList.contains('q-hide')) { any++; }
+      });
+      day.classList.toggle('q-hide', !any);
+      ototal += any;
+    });
+    var oempty = obox.querySelector('[data-empty="orders"]');
+    if (oempty) { oempty.classList.toggle('hide', !oq || ototal > 0); }
+  }
   syncBulkUI();
 }
 function filterGsTable(table, q) {
@@ -2931,7 +2946,7 @@ function liftAllView() {
   var sum = '<div class="card lift-sum-card"><div class="lift-sum">' +
     '<div class="ls"><b>' + dl.length + '</b><span>오늘 반입</span></div>' +
     '<div class="ls"><b>' + fk.length + '</b><span>지게차 일정</span></div>' +
-    '<div class="ls"><b>' + wait + '</b><span>자재 입고 대기</span></div>' +
+    '<div class="ls"><b>' + wait + '</b><span>자재 입고 중</span></div>' +
     '<div class="ls"><b class="' + (left ? 'warn' : 'ok') + '">' + left + '</b><span>보호구 미서명</span></div>' +
     '</div></div>';
 
@@ -3283,32 +3298,95 @@ function liftForkliftView() {
     '<div class="foot-note">완료 체크하면 목록에 완료로 표시되고 다른 사람 화면에도 바로 반영됩니다</div>';
 }
 
-/* 자재주문내역 */
+/* 자재주문내역 — 월별 · 날짜별 칸으로 묶고, 품목 카드마다 우상단 ✕ (v38) */
+function orderMonthKey(o) { return String(o.date || '').slice(0, 7); }
+function orderMonthName(k) { var p = String(k).split('-'); return parseInt(p[1], 10) + '월'; }
+/* 규격×수량 여러 개를 한 줄로 저장했을 때(예: 100A × 3개 · 300A × 3개) */
+function orderSpecPairs(spec) { return String(spec || '').indexOf('×') >= 0; }
+
+function orderCardHTML(o) {
+  var spec = String(o.spec || '');
+  var pairs = orderSpecPairs(spec);
+  var sub = '';
+  if (spec) {
+    sub += '<div class="ord-spec' + (pairs ? ' ord-pairs' : '') + '"><span class="ord-spec-k">규격</span>' + esc(spec) + '</div>';
+  }
+  if (o.memo) { sub += '<div class="ord-memo">' + esc(o.memo) + '</div>'; }
+  return '<div class="ord-card' + (o.received ? ' done' : '') + '" data-name="' + esc((o.item || '') + ' ' + spec + ' ' + (o.memo || '')) + '">' +
+    '<button class="ord-x" data-act="orderDel" data-id="' + o.id + '" aria-label="삭제" title="삭제">✕</button>' +
+    '<div class="ord-body">' +
+    '<div class="ord-main">' +
+    '<div class="ord-item">' + esc(o.item) +
+    (!pairs && o.qty ? ' <span class="ord-qty">' + esc(o.qty) + '</span>' : '') + '</div>' +
+    sub +
+    '</div>' +
+    '<div class="ord-acts">' +
+    '<button class="ord-st' + (o.received ? ' on' : '') + '" data-act="orderReceived" data-id="' + o.id + '" aria-pressed="' + (o.received ? 'true' : 'false') + '" aria-label="' + (o.received ? '입고 중으로 되돌리기' : '완료로 바꾸기') + '">' +
+    (o.received ? '✓ 완료' : '입고 중') + '</button>' +
+    '<button class="ord-ed" data-act="orderEdit" data-id="' + o.id + '" aria-label="수정">✎ 수정</button>' +
+    '</div></div></div>';
+}
+
 function liftOrdersView() {
   var f = state.ui.orderFilter || 'all';
-  var list = state.materialOrders.slice();
-  if (f === 'wait') { list = list.filter(function (o) { return !o.received; }); }
-  if (f === 'done') { list = list.filter(function (o) { return o.received; }); }
+  var mv = state.ui.orderMonth || 'all';
   var wait = state.materialOrders.filter(function (o) { return !o.received; }).length;
-  var chips = [['all', '전체'], ['wait', '입고 대기'], ['done', '입고 완료']];
-  var rows = list.map(function (o) {
-    return '<div class="lift-row order' + (o.received ? ' done' : '') + '">' +
-      '<div class="lr-time">' + shortDate(o.date) + '</div>' +
-      '<div class="lr-main"><div class="lr-title">' + esc(o.item) + (o.qty ? ' <span class="tag tag-job">' + esc(o.qty) + '</span>' : '') + '</div>' +
-      '<div class="lr-sub">' + esc(o.vendor || '업체 미입력') + (o.memo ? ' · ' + esc(o.memo) : '') + '</div></div>' +
-      '<div class="lr-acts"><button class="lift-chk' + (o.received ? ' on' : '') + '" data-act="orderReceived" data-id="' + o.id + '" aria-pressed="' + (o.received ? 'true' : 'false') + '">' +
-      (o.received ? '✅ 입고 완료' : '입고 대기') + '</button>' +
-      '<button class="lift-ic" data-act="orderEdit" data-id="' + o.id + '" aria-label="수정">✎</button>' +
-      '<button class="lift-ic del" data-act="orderDel" data-id="' + o.id + '" aria-label="삭제">🗑</button></div></div>';
+
+  /* 달별 — 데이터가 있는 달만 (최근 달부터) */
+  var months = [];
+  state.materialOrders.forEach(function (o) {
+    var k = orderMonthKey(o);
+    if (k && months.indexOf(k) < 0) { months.push(k); }
+  });
+  months.sort(function (a, b) { return a < b ? 1 : -1; });
+  if (mv !== 'all' && months.indexOf(mv) < 0) { mv = 'all'; }
+
+  var list = state.materialOrders.filter(function (o) {
+    if (f === 'wait' && o.received) { return false; }
+    if (f === 'done' && !o.received) { return false; }
+    if (mv !== 'all' && orderMonthKey(o) !== mv) { return false; }
+    return true;
+  });
+
+  /* 같은 날짜끼리 한 칸으로 */
+  var days = [];
+  list.forEach(function (o) {
+    var d = null;
+    for (var i = 0; i < days.length; i++) { if (days[i].date === o.date) { d = days[i]; break; } }
+    if (!d) { d = { date: o.date, items: [] }; days.push(d); }
+    d.items.push(o);
+  });
+  days.sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+
+  var chips = [['all', '전체'], ['wait', '입고 중'], ['done', '완료']];
+  var mchips = [['all', '전체']].concat(months.map(function (k) { return [k, orderMonthName(k)]; }));
+
+  var body = days.map(function (d) {
+    return '<div class="ord-day">' +
+      '<div class="od-head"><span class="od-date">' + shortDate(d.date) + '</span>' +
+      '<span class="od-wd">(' + wd(d.date) + ')</span>' +
+      '<span class="od-cnt">' + d.items.length + '건</span></div>' +
+      '<div class="ord-day-items">' + d.items.map(orderCardHTML).join('') + '</div></div>';
   }).join('');
+
+  var empty = state.materialOrders.length
+    ? '<div class="empty"><span class="e-ic">📦</span>조건에 맞는 주문이 없습니다.</div>'
+    : '<div class="empty"><span class="e-ic">📦</span>주문 내역이 없습니다.<br><b>＋ 등록</b>으로 품명 · 수량을 넣어 주세요.</div>';
+
   return '<div class="card">' +
     '<div class="card-head"><div><div class="sec-t">📦 자재주문내역</div>' +
-    '<div class="muted">입고 대기 <b>' + wait + '</b>건 · 들어오면 <b>입고 완료</b>로 바꿔 주세요</div></div>' +
+    '<div class="muted">입고 중 <b>' + wait + '</b>건 · 물건이 오면 눌러 <b>완료</b>로 바꿔 주세요</div></div>' +
     '<button class="lift-add" data-act="orderNew">＋ 등록</button></div>' +
+    '<div class="ord-mrow"><span class="ord-mlab">월별</span>' + mchips.map(function (c) {
+      return '<button class="mchip' + (mv === c[0] ? ' on' : '') + '" data-act="orderMonth" data-m="' + c[0] + '">' + c[1] + '</button>';
+    }).join('') + '</div>' +
     '<div class="filter-row">' + chips.map(function (c) {
       return '<button class="fchip' + (f === c[0] ? ' on' : '') + '" data-act="orderFilter" data-f="' + c[0] + '">' + c[1] + '</button>';
     }).join('') + '</div>' +
-    '<div class="lift-list">' + (rows || '<div class="empty"><span class="e-ic">📦</span>주문 내역이 없습니다.<br><b>＋ 등록</b>으로 품명 · 수량을 넣어 주세요.</div>') + '</div></div>' +
+    nameSearchHTML('orders', '자재명 · 규격 검색...') +
+    '<div data-list="orders">' + (body || empty) +
+    '<div class="empty hide" data-empty="orders"><span class="e-ic">🔍</span>검색 결과가 없습니다.</div></div>' +
+    '</div>' +
     '<div class="foot-note">입고 여부는 이 화면에서 바로 바꿀 수 있습니다</div>';
 }
 
@@ -3381,7 +3459,7 @@ function adminLiftCard() {
     '<span class="pill-mini">오늘</span></div>' +
     '<div class="lift-mini">' +
     '<span>반입 <b>' + dl + '</b></span><span>지게차 <b>' + fk + '</b></span>' +
-    '<span>입고 대기 <b>' + wait + '</b></span>' +
+    '<span>입고 중 <b>' + wait + '</b></span>' +
     '<span>보호구 미서명 <b>' + (tg.list.length - done) + '</b></span></div>' +
     '<button class="btn btn-line sm block" style="margin-top:10px" data-act="role" data-role="lifting">양중 화면 열기 ›</button>' +
     '</div>';

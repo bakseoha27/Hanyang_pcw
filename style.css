@@ -1658,3 +1658,89 @@ a.btn{text-decoration:none;}
 .ppe-ord-fixed{flex:0 0 auto;font-size:10.5px;font-weight:900;color:#98A2B3;}
 .ppe-ord-done{margin-top:4px;width:100%;height:36px;border-radius:10px;background:#14213D;color:#fff;
   font-size:12px;font-weight:900;letter-spacing:-.2px;font-family:inherit;}
+
+/* =========================================================
+   v38 (2026-12-02) · 자재주문내역 — 월별 · 날짜별 칸 · 규격 · 검색 · 우상단 반투명 ✕
+   ========================================================= */
+/* 월별 칩 줄 */
+.ord-mrow{display:flex;align-items:center;gap:5px;overflow-x:auto;padding:2px 0 7px;-webkit-overflow-scrolling:touch;}
+.ord-mrow::-webkit-scrollbar{display:none;}
+.ord-mlab{flex:0 0 auto;font-size:10.5px;font-weight:900;color:#98A2B3;letter-spacing:-.2px;margin-right:1px;}
+.mchip{flex:0 0 auto;font-size:11.5px;font-weight:900;padding:5px 10px;border-radius:999px;
+  background:#EEF2F8;color:#475467;letter-spacing:-.3px;font-family:inherit;}
+.mchip.on{background:#14213D;color:#fff;}
+/* 날짜 칸 하나 */
+.ord-day{background:#F7F9FC;border:1px solid #EDF1F7;border-radius:14px;padding:9px 9px 10px 11px;margin-bottom:10px;}
+.ord-day.q-hide{display:none !important;}
+.od-head{display:flex;align-items:baseline;gap:6px;padding:1px 2px 12px;}
+.od-date{font-size:13px;font-weight:900;color:#14213D;letter-spacing:-.4px;}
+.od-wd{font-size:11px;font-weight:800;color:#98A2B3;}
+.od-cnt{margin-left:auto;font-size:10.5px;font-weight:900;color:#667085;background:#fff;
+  border:1px solid #E8ECF3;border-radius:999px;padding:2px 8px;}
+.ord-day-items{display:flex;flex-direction:column;gap:14px;padding:2px 10px 0 0;}
+/* 품목 카드 — 우상단 모서리에 살짝 걸친 어두운 반투명 원형 ✕ */
+.ord-card{position:relative;background:#fff;border:1px solid #E8ECF3;border-radius:13px;
+  padding:11px 12px 11px 11px;box-shadow:0 1px 3px rgba(16,24,40,.05);}
+.ord-card.done .ord-body{opacity:.6;}
+.ord-x{position:absolute;top:-10px;right:-9px;width:30px;height:30px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72);color:#fff;
+  font-size:13.5px;font-weight:900;line-height:1;font-family:inherit;
+  box-shadow:0 3px 9px -2px rgba(16,24,40,.45);z-index:3;
+  -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);}
+.ord-x:active{background:rgba(0,0,0,.88);transform:scale(.94);}
+.ord-main{min-width:0;}
+.ord-item{font-size:14px;font-weight:900;color:#14213D;letter-spacing:-.3px;line-height:1.4;
+  word-break:break-all;padding-right:26px;}
+.ord-qty{display:inline-block;margin-left:3px;font-size:10.5px;font-weight:900;color:#475467;
+  background:#F2F4F7;border-radius:7px;padding:2px 6px;vertical-align:1.5px;letter-spacing:-.2px;}
+.ord-spec{font-size:12px;font-weight:800;color:#344054;margin-top:3px;line-height:1.45;word-break:break-all;}
+.ord-spec-k{font-size:10px;font-weight:900;color:#98A2B3;margin-right:4px;letter-spacing:-.1px;}
+.ord-spec.ord-pairs{color:#1D4ED8;font-weight:900;}
+.ord-memo{font-size:11.5px;font-weight:700;color:#667085;margin-top:3px;line-height:1.45;word-break:break-all;}
+.ord-acts{display:flex;align-items:center;gap:6px;margin-top:9px;}
+.ord-st{border:1.5px solid #D0D5DD;background:#fff;color:#475467;border-radius:9px;
+  padding:7px 11px;font-size:11.5px;font-weight:900;letter-spacing:-.3px;font-family:inherit;white-space:nowrap;}
+.ord-st.on{border-color:#027A48;background:#ECFDF3;color:#027A48;}
+.ord-st:active{background:#F2F4F7;}
+.ord-ed{border:1.5px solid #E4E7EC;background:#fff;color:#667085;border-radius:9px;
+  margin-left:auto;padding:7px 10px;font-size:11.5px;font-weight:900;letter-spacing:-.3px;font-family:inherit;white-space:nowrap;}
+.ord-ed:active{background:#F2F4F7;}
+@media (min-width:900px){
+  .ord-day-items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;}
+  /* 넓은 화면 : 품목 · 규격은 왼쪽, 상태·수정은 오른쪽 한 줄에 */
+  .ord-body{display:flex;align-items:center;gap:14px;}
+  .ord-main{flex:1;}
+  .ord-acts{margin-top:0;flex:0 0 auto;}
+  .ord-item{padding-right:0;}
+}
+@media (min-width:1180px){
+  .ord-day-items{grid-template-columns:repeat(3,minmax(0,1fr));}
+}
+
+/* 등록·수정 시트 — 품목 줄 · 규격×수량 줄 */
+.of-items{margin-top:2px;}
+.of-items-head{display:flex;align-items:baseline;gap:7px;margin:2px 0 8px;}
+.of-items-head b{font-size:12.5px;font-weight:900;color:#101828;letter-spacing:-.3px;}
+.of-items-head .muted{font-size:11px;}
+.of-row{border:1px solid #E8ECF3;border-radius:13px;padding:2px 11px 11px;margin-bottom:9px;background:#FAFBFD;}
+.of-row.lone{border:0;background:transparent;padding:0;margin:0;}
+.of-row-head{display:flex;align-items:center;justify-content:space-between;padding-top:7px;}
+.of-row-head span{font-size:11px;font-weight:900;color:#98A2B3;letter-spacing:-.1px;}
+.of-row-del{width:24px;height:24px;border-radius:50%;background:#EFF1F5;color:#667085;
+  font-size:11px;font-weight:900;line-height:1;font-family:inherit;
+  display:flex;align-items:center;justify-content:center;}
+.of-row-del:active{background:#E4E7EC;}
+.of-lines{margin-top:2px;}
+.of-line{display:flex;align-items:flex-end;gap:7px;}
+.of-line .field{margin-top:8px;}
+.of-line .of-spec{flex:1;min-width:0;}
+.of-line .of-qty{flex:0 0 84px;}
+.of-line-del{flex:0 0 auto;width:24px;height:48px;border-radius:8px;background:transparent;
+  color:#98A2B3;font-size:11px;font-weight:900;line-height:1;font-family:inherit;}
+.of-line-del:active{background:#EFF1F5;}
+.of-line-add{margin-top:7px;height:34px;padding:0 11px;border-radius:9px;border:1.5px dashed #C7D7FE;
+  background:#F7FAFF;color:#1D4ED8;font-size:12px;font-weight:900;letter-spacing:-.3px;font-family:inherit;}
+.of-line-add:active{background:#EEF4FF;}
+.of-add{width:100%;height:44px;border-radius:12px;border:1.5px dashed #C7D7FE;background:#F7FAFF;
+  color:#1D4ED8;font-size:13px;font-weight:900;letter-spacing:-.3px;font-family:inherit;}
+.of-add:active{background:#EEF4FF;}
