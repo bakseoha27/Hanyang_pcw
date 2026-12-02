@@ -52,6 +52,8 @@ function render() {
   renderTabs();
   renderSync();
   applyNameFilters();
+  /* 자료실 카드 — 아직 썸네일이 없는 PDF 는 pdf.js 로 첫 페이지를 그린다 (v42) */
+  if (typeof resThumbHydrate === 'function') { resThumbHydrate(); }
   resetScrollOnce(state.role + ':' + state.ui[key]);
   /* 관리자·팀장 : 아직 확인하지 않은 휴무 보고가 있으면 알람 시트를 띄운다 (진입 · 20초 자동 새로고침 공통) */
   if (state.role !== 'worker' && canManage()) { setTimeout(maybeShowLeaveAlarm, 120); }
@@ -1443,23 +1445,50 @@ function resSizeText(n) {
 function resSearchKey(r) {
   return normNameQ([r.title, r.description, r.fileName, resCat(r.category).label, r.by].join(' '));
 }
-function resRowHTML(r, canEdit) {
+/* 카드에 적는 파일 종류 — 아이콘 대신 글자(PDF · HWP · ZIP …)만 쓴다 (v42) */
+function resExtText(r) {
+  var m = /\.([a-z0-9]{1,6})$/i.exec(String((r && r.fileName) || ''));
+  if (m) { return m[1].toUpperCase(); }
+  if (resFileKind(r) === 'pdf') { return 'PDF'; }
+  if (resFileKind(r) === 'img') { return 'IMG'; }
+  return 'FILE';
+}
+/* 미리보기 칸 (위) — 이미지는 실제 사진, PDF 는 첫 페이지 썸네일, 나머지는 파일 종류 글자 */
+function resPrevHTML(r) {
   var c = resCat(r.category);
   var kind = resFileKind(r);
-  return '<div class="res-row" data-act="resOpen" data-id="' + r.id + '" data-name="' + esc(resSearchKey(r)) + '">' +
-    '<span class="res-thumb' + (kind === 'img' && r.url ? ' has-img' : '') + '">' +
-    (kind === 'img' && r.url
-      ? '<img src="' + esc(r.url) + '" alt="" loading="lazy">'
-      : '<span class="rt-ic">' + (r.url ? resIcon(r) : c.ic) + '</span>') +
-    '</span>' +
-    '<span class="res-main">' +
-    '<span class="res-top"><span class="res-cat c-' + c.key + '">' + c.ic + ' ' + c.label + '</span>' +
-    '<b class="res-title">' + esc(r.title) + '</b></span>' +
-    (r.description ? '<span class="res-sub">' + esc(r.description.replace(/\s+/g, ' ')) + '</span>' : '') +
-    '<span class="res-meta">' + (r.fileName ? esc(r.fileName) + ' · ' : '') +
-    esc(shortDate(r.addedAt)) + ' 등록' + (r.by ? ' · ' + esc(r.by) : '') + '</span>' +
-    '</span>' +
-    '<span class="res-go">›</span></div>';
+  if (kind === 'img' && r.url) {
+    return '<div class="rc-prev"><img src="' + esc(r.url) + '" alt="" loading="lazy" decoding="async"></div>';
+  }
+  if (kind === 'pdf' && r.url) {
+    var cached = resThumbCached(r.url);
+    if (cached) {
+      return '<div class="rc-prev cut"><img src="' + cached + '" alt=""><span class="rc-tag">PDF</span></div>';
+    }
+    return '<div class="rc-prev wait" data-pdfthumb="' + esc(r.url) + '">' +
+      '<span class="rc-ext">PDF</span><span class="rc-spin"></span><span class="rc-tag">PDF</span></div>';
+  }
+  if (!r.url) {
+    /* 파일 없이 제목·설명만 올린 자료 — 설명을 미리보기 칸에 그대로 보여 준다 */
+    if (r.description) {
+      return '<div class="rc-prev plain note"><span class="rc-note-t">' +
+        esc(String(r.description).replace(/\s+/g, ' ')) + '</span></div>';
+    }
+    return '<div class="rc-prev plain"><span class="rc-ext">' + esc(c.label) + '</span></div>';
+  }
+  return '<div class="rc-prev plain"><span class="rc-ext">' + esc(resExtText(r)) + '</span>' +
+    '<span class="rc-nopv">미리보기 없음</span></div>';
+}
+function resCardHTML(r, canEdit) {
+  var c = resCat(r.category);
+  return '<div class="res-card" data-act="resOpen" data-id="' + r.id + '" data-name="' + esc(resSearchKey(r)) + '">' +
+    resPrevHTML(r) +
+    '<div class="rc-info">' +
+    '<b class="rc-title">' + esc(r.title) + '</b>' +
+    '<span class="rc-meta"><span class="res-cat c-' + c.key + '">' + c.ic + ' ' + c.label + '</span>' +
+    '<span class="rc-file">' + (r.fileName ? esc(r.fileName) : '') + '</span>' +
+    '<span class="rc-date">' + (r.fileName ? '· ' : '') + esc(shortDate(r.addedAt)) + ' 등록</span></span>' +
+    '</div></div>';
 }
 function resourcesView() {
   var canEdit = canManageResources();
@@ -1483,7 +1512,7 @@ function resourcesView() {
     (canEdit ? '<button class="res-chip res-chip-add" data-act="resCatAdd" aria-label="분류 추가">＋</button>' : '') +
     '</div>';
   var catHint = canEdit ? '<div class="res-lp-hint">분류 칩을 <b>꾹 누르면</b> 이름 · 아이콘을 바꿀 수 있어요 · <b>＋</b> 로 분류 추가</div>' : '';
-  var rows = list.map(function (r) { return resRowHTML(r, canEdit); }).join('');
+  var rows = list.map(function (r) { return resCardHTML(r, canEdit); }).join('');
   var emptyMsg = all.length
     ? '이 분류에 올린 자료가 없습니다.'
     : (canEdit ? '아직 올린 자료가 없습니다.<br>아래 <b>＋ 자료 올리기</b>로 자료를 올려 주세요.' : '관리자가 아직 자료를 올리지 않았습니다.');
