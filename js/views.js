@@ -3298,7 +3298,8 @@ function liftForkliftView() {
     '<div class="foot-note">완료 체크하면 목록에 완료로 표시되고 다른 사람 화면에도 바로 반영됩니다</div>';
 }
 
-/* 자재주문내역 — 월별 · 날짜별 칸으로 묶고, 품목 카드마다 우상단 ✕ (v38) */
+/* 자재주문내역 — 월별 · 날짜별 칸으로 묶고, 품목 카드마다 우상단 ✕ (v38)
+   v39 : 카드는 한 줄 — 왼쪽 품명·수량(규격·비고는 작은 아랫줄), 오른쪽 끝에 입고/완료 · 수정 */
 function orderMonthKey(o) { return String(o.date || '').slice(0, 7); }
 function orderMonthName(k) { var p = String(k).split('-'); return parseInt(p[1], 10) + '월'; }
 /* 규격×수량 여러 개를 한 줄로 저장했을 때(예: 100A × 3개 · 300A × 3개) */
@@ -3313,18 +3314,19 @@ function orderCardHTML(o) {
   }
   if (o.memo) { sub += '<div class="ord-memo">' + esc(o.memo) + '</div>'; }
   return '<div class="ord-card' + (o.received ? ' done' : '') + '" data-name="' + esc((o.item || '') + ' ' + spec + ' ' + (o.memo || '')) + '">' +
-    '<button class="ord-x" data-act="orderDel" data-id="' + o.id + '" aria-label="삭제" title="삭제">✕</button>' +
     '<div class="ord-body">' +
     '<div class="ord-main">' +
-    '<div class="ord-item">' + esc(o.item) +
-    (!pairs && o.qty ? ' <span class="ord-qty">' + esc(o.qty) + '</span>' : '') + '</div>' +
+    '<div class="ord-line"><span class="ord-item" title="' + esc(o.item) + '">' + esc(o.item) + '</span>' +
+    (!pairs && o.qty ? '<span class="ord-qty">' + esc(o.qty) + '</span>' : '') + '</div>' +
     sub +
     '</div>' +
     '<div class="ord-acts">' +
     '<button class="ord-st' + (o.received ? ' on' : '') + '" data-act="orderReceived" data-id="' + o.id + '" aria-pressed="' + (o.received ? 'true' : 'false') + '" aria-label="' + (o.received ? '입고 중으로 되돌리기' : '완료로 바꾸기') + '">' +
     (o.received ? '✓ 완료' : '입고 중') + '</button>' +
     '<button class="ord-ed" data-act="orderEdit" data-id="' + o.id + '" aria-label="수정">✎ 수정</button>' +
-    '</div></div></div>';
+    '</div></div>' +
+    '<button class="ord-x" data-act="orderDel" data-id="' + o.id + '" aria-label="삭제" title="삭제">✕</button>' +
+    '</div>';
 }
 
 function liftOrdersView() {
