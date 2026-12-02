@@ -1,11 +1,11 @@
 /* =========================================================
    화면 렌더링
    ========================================================= */
-var ADMIN_TABS = [['dash', '전체 현황', '📊'], ['teams', '팀·조', '🧩'], ['reports', '작업일보함', '📥'], ['docs', '현장자료', '📁']];
+var ADMIN_TABS = [['dash', '전체 현황', '📊'], ['teams', '팀·조', '🧩'], ['reports', '작업일보함', '📥'], ['docs', '현장자료', '📁'], ['resources', '자료실', '📚']];
 /* 양중 모드 — PC 에서는 상단 탭, 모바일에서는 하단 탭 4개 */
 var LIFTING_TABS = [['all', '전체보기', '🏗️'], ['forklift', '지게차일정', '🚜'], ['orders', '자재주문내역', '📦'], ['tools', '공도구리스트', '🧰']];
 var TABS = {
-  worker: [['home', '근태', '🕒'], ['contacts', '연락처', '📒'], ['report', '작업일보', '📝']],
+  worker: [['home', '근태', '🕒'], ['contacts', '연락처', '📒'], ['report', '작업일보', '📝'], ['resources', '자료', '📚']],
   lifting: LIFTING_TABS,
   admin: ADMIN_TABS,
   manager: ADMIN_TABS
@@ -126,20 +126,20 @@ function roleChoices(p) {
     return [['admin', '관리자', '모든 기능 · 단가 · 권한 · 암호'],
       ['manager', '팀장', '현황 · 일보 · 일정 · 공수표 (단가 제외)'],
       liftOpt,
-      ['worker', '기술인', '내 근태 · 작업일보 · 내 정보']];
+      ['worker', '기술인', '내 근태 · 작업일보 · 자료 · 내 정보']];
   }
   if (p.lifting && p.role === 'leader') {
     return [['manager', '팀장', '현황 · 일보 · 일정 · 공수표 (단가 제외)'],
       liftOpt,
-      ['worker', '기술인', '내 근태 · 작업일보 · 내 정보']];
+      ['worker', '기술인', '내 근태 · 작업일보 · 자료 · 내 정보']];
   }
   if (p.lifting) {
     return [liftOpt,
-      ['worker', '기술인', '내 근태 · 작업일보 · 내 정보']];
+      ['worker', '기술인', '내 근태 · 작업일보 · 자료 · 내 정보']];
   }
   if (p.role === 'leader') {
     return [['manager', '팀장', '현황 · 일보 · 일정 · 공수표 (단가 제외)'],
-      ['worker', '기술인', '내 근태 · 작업일보 · 내 정보']];
+      ['worker', '기술인', '내 근태 · 작업일보 · 자료 · 내 정보']];
   }
   return [];
 }
@@ -176,7 +176,7 @@ function renderTabs() {
 /* =========================================================
    이름 검색 · 공수 일괄 적용 (관리자·팀장 200명 규모)
    ========================================================= */
-var NAME_LISTS = ['dash', 'gongsu', 'teams', 'contacts', 'orders'];
+var NAME_LISTS = ['dash', 'gongsu', 'teams', 'contacts', 'orders', 'resources'];
 function normNameQ(s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); }
 function nameQuery(key) { return normNameQ(state.ui['q_' + key]); }
 function nameSearchHTML(key, ph) {
@@ -214,7 +214,10 @@ function applyNameFilters() {
     var empty = box.querySelector('.q-empty');
     if (empty) { empty.classList.toggle('hide', !q || shown > 0); }
     var cnt = document.querySelector('[data-count="' + key + '"]');
-    if (cnt) { cnt.textContent = q ? shown + '명 표시 / 전체 ' + items.length + '명' : items.length + '명'; }
+    if (cnt) {
+      var unit = key === 'resources' ? '건' : '명';
+      cnt.textContent = q ? shown + unit + ' 표시 / 전체 ' + items.length + unit : items.length + unit;
+    }
   });
   /* 자재주문내역 — 품목이 모두 걸러진 날짜 칸은 통째로 숨기고, 다 걸러지면 안내 */
   var obox = document.querySelector('[data-list="orders"]');
@@ -1069,6 +1072,7 @@ function workerView() {
   if (p.status === 'resigned') { return resignedWorkerView(p); }
   if (state.ui.workerTab === 'contacts') { return contactsView(p); }
   if (state.ui.workerTab === 'report') { return teamReport(p); }
+  if (state.ui.workerTab === 'resources') { return resourcesView(); }
   return workerHome(p);
 }
 
@@ -1268,7 +1272,7 @@ function ensureDraft(tid) {
   if (!state.draft || state.draft.teamId !== tid) {
     state.draft = {
       teamId: tid,
-      memberIds: teamMembers(tid).map(function (p) { return p.id; }),
+      memberIds: reportMemberIds(tid, todayKey()),   /* 휴무자 · 교육중은 처음부터 빠진다 (v40) */
       location: '',
       timeFrom: '08:00',
       timeTo: '17:00',
@@ -1307,40 +1311,64 @@ function teamReport(p) {
       '<div class="empty"><span class="e-ic">🧩</span>아직 소속 조가 없습니다.<br>관리자 <b>팀·조</b>에서 조를 배정하면<br>작업일보를 작성할 수 있어요.</div></div>' +
       '<div class="foot-note">조 배정은 관리자(박서하)에게 요청해 주세요</div>';
   }
+  var tk = todayKey();
   var t = teamById(tid);
-  var rep = findReport(tid, todayKey());
-  if (rep && state.ui.reportRewrite === rep.id) { rep = null; }   /* 다시 제출 중 */
+  var todayRep = findReport(tid, tk);
+  var editing = !!(todayRep && state.ui.reportRewrite === todayRep.id);   /* 작성자 본인이 고치는 중 */
+  var rep = editing ? null : todayRep;
   var d = ensureDraft(tid);
-  var memNames = d.memberIds.map(function (id) { var q = personById(id); return q ? q.name : ''; }).filter(Boolean);
+  var exLabel = reportExcludedLabel(tid, tk);
+  var exEl = exLabel ? '<div class="auto-ex">🙅 ' + esc(exLabel) + '</div>' : '';
 
   var head = '<div class="card"><div class="card-head"><div><div class="sec-t">작업일보</div>' +
-    '<div class="muted">' + (t ? esc(t.name) : '') + ' · ' + longDate(todayKey()) + ' · 마감 18:00</div></div>' +
-    (rep ? '<span class="badge b-ok">제출완료 ' + rep.submittedAt + '</span>' : '<span class="badge b-bad">미제출</span>') + '</div>' +
+    '<div class="muted">' + (t ? esc(t.name) : '') + ' · ' + longDate(tk) + ' · 마감 18:00</div></div>' +
+    (editing ? '<span class="badge b-edit">수정 중</span>' :
+      (rep ? '<span class="badge b-ok">제출완료 ' + rep.submittedAt + '</span>' : '<span class="badge b-bad">미제출</span>')) + '</div>' +
     '<div class="hint" style="margin-top:0">우리 조 작업일보입니다. 현장에서 바로 적어 제출하면 관리자 <b>작업일보함</b>에 전달됩니다.</div>' +
     '</div>';
 
   if (rep) {
+    var editable = canEditReport(rep, p);
     return head +
       '<div class="card">' +
       '<div class="kv"><span>작성자</span><b>' + esc(authorLabel(rep)) + '</b></div>' +
       '<div class="kv"><span>작업위치</span><b>' + esc(rep.location) + '</b></div>' +
       '<div class="kv"><span>작업시간</span><b>' + esc(rep.timeFrom) + ' ~ ' + esc(rep.timeTo) + '</b></div>' +
       '<div class="kv"><span>투입 인원</span><b>' + (rep.memberNames || []).length + '명</b></div>' +
+      (function () {
+        var inRep = reportExcludedPeople(tid, tk).filter(function (x) {
+          return (rep.memberNames || []).indexOf(x.name) >= 0;
+        });
+        if (!inRep.length) { return ''; }
+        return '<div class="auto-ex">🙅 이 일보 명단에 오늘 <b>휴무 · 교육중</b>인 ' +
+          esc(inRep.map(function (x) { return x.name; }).join(', ')) + ' 님이 들어 있습니다.' +
+          (editable ? ' <b>수정</b>에서 저장하면 작업 인원에서 자동으로 빠집니다.' : '') + '</div>';
+      })() +
+      (rep.updatedAt ? '<div class="kv"><span>마지막 수정</span><b>' + esc(rep.updatedAt) + (rep.updatedBy ? ' · ' + esc(rep.updatedBy) : '') + '</b></div>' : '') +
       '<div class="rep-content">' + esc(rep.content) + '</div>' +
       (rep.note ? '<div class="rep-note"><b>특이사항</b>' + esc(rep.note).replace(/\n/g, '<br>') + '</div>' : '') +
       '<div class="hint">제출 시각 ' + rep.submittedAt + ' · 관리자 작업일보함에 등록되었습니다.</div>' +
-      '<button class="btn btn-line sm block" style="margin-top:12px" data-act="reportRewrite">내용 고쳐서 다시 제출</button>' +
+      (editable
+        ? '<button class="btn btn-primary sm block rep-edit-btn" style="margin-top:12px" data-act="reportRewrite">✎ 작업일보 수정</button>' +
+          '<div class="hint">작성한 본인과 관리자·팀장이 고칠 수 있어요. 저장하면 새 일보가 아니라 <b>이 일보가 수정</b>됩니다.</div>'
+        : '<div class="auto-ex">✍️ ' + esc(authorLabel(rep)) + '님이 쓴 일보입니다. 작성한 사람만 수정할 수 있어요.</div>') +
       '</div>' + recentReportsHTML(tid);
   }
 
+  var editBanner = editing
+    ? '<div class="banner edit-banner">✎ <b>' + esc(authorLabel(todayRep)) + '</b> 일보를 고치는 중입니다. <b>수정 저장</b>을 누르면 새 일보가 아니라 이 일보가 바뀝니다.</div>'
+    : '';
+
   return head +
     '<div class="card">' +
+    editBanner +
     '<label class="field"><span>팀명</span><input value="' + (t ? esc(t.name) : '') + '" readonly></label>' +
     '<div class="field"><span>작업자 명단 · <b>' + d.memberIds.length + '명</b></span>' +
     '<div class="btn-row" style="margin:2px 0 4px">' +
     '<button class="btn btn-line sm" data-act="loadPrev">이전 명단 불러오기</button>' +
     '<button class="btn btn-line sm" data-act="loadPrevReport">이전 일보 불러오기</button>' +
     '</div>' +
+    exEl +
     '<div class="chips">' +
     d.memberIds.map(function (id) {
       var q = personById(id);
@@ -1363,10 +1391,99 @@ function teamReport(p) {
     '<label class="field"><span>특이사항</span>' +
     '<textarea rows="2" id="repNote" data-draft="note" placeholder="예)10:00~11:00정기교육으로 출문">' + esc(d.note || '') + '</textarea></label>' +
     '<div class="hint">교육 · 시험 · 자재 지연 등 전달할 내용을 적어 주세요. 없으면 비워 두셔도 됩니다.</div>' +
-    '<button class="btn btn-primary block" style="margin-top:11px" data-act="submitReport">작업일보 제출</button>' +
+    (d.memberIds.length ? '' : '<div class="auto-ex">⚠️ 오늘 이 조의 작업 인원이 0명입니다. <b>＋ 추가</b>로 인원을 넣거나 관리자에게 확인해 주세요.</div>') +
+    '<button class="btn btn-primary block" style="margin-top:11px" data-act="submitReport">' +
+    (editing ? '수정 저장' : '작업일보 제출') + '</button>' +
     '</div>' +
     recentReportsHTML(tid) +
-    '<div class="foot-note">제출하면 관리자 <b>작업일보함</b>에 즉시 등록됩니다</div>';
+    '<div class="foot-note">' + (editing ? '수정하면 관리자 <b>작업일보함</b>에도 바로 반영됩니다' : '제출하면 관리자 <b>작업일보함</b>에 즉시 등록됩니다') + '</div>';
+}
+
+/* =========================================================
+   📚 자료실 (v40 · 2026-12-02) — 도면 · 기타정보 · 안내
+   · 기술인 · 팀장 · 관리자 모두 열람 / 관리자 · 팀장은 등록 · 삭제
+   · 상단 검색(자료명 · 내용) + 분류 칩(전체 · 도면 · 기타정보 · 안내)
+   · 저장: Supabase site_resources 테이블 + site-resources 버킷
+   ========================================================= */
+var RES_CATS = [
+  { key: 'drawing', label: '도면', ic: '📐' },
+  { key: 'info', label: '기타정보', ic: '📄' },
+  { key: 'guide', label: '안내', ic: '📌' }
+];
+function resCat(key) {
+  return RES_CATS.filter(function (c) { return c.key === key; })[0] || RES_CATS[1];
+}
+function resFileKind(f) {
+  var t = String((f && f.fileType) || '');
+  var n = String((f && f.fileName) || '');
+  if (t.indexOf('image/') === 0 || /\.(png|jpe?g|gif|webp|bmp|heic)$/i.test(n)) { return 'img'; }
+  if (t === 'application/pdf' || /\.pdf$/i.test(n)) { return 'pdf'; }
+  return 'file';
+}
+function resIcon(f) {
+  var k = resFileKind(f);
+  return k === 'img' ? '🖼' : (k === 'pdf' ? '📕' : '📎');
+}
+function resSizeText(n) {
+  if (!n) { return ''; }
+  if (n < 1024 * 1024) { return Math.max(1, Math.round(n / 1024)) + 'KB'; }
+  return (n / 1024 / 1024).toFixed(1) + 'MB';
+}
+function resSearchKey(r) {
+  return normNameQ([r.title, r.description, r.fileName, resCat(r.category).label, r.by].join(' '));
+}
+function resRowHTML(r, canEdit) {
+  var c = resCat(r.category);
+  var kind = resFileKind(r);
+  return '<div class="res-row" data-act="resOpen" data-id="' + r.id + '" data-name="' + esc(resSearchKey(r)) + '">' +
+    '<span class="res-thumb' + (kind === 'img' && r.url ? ' has-img' : '') + '">' +
+    (kind === 'img' && r.url
+      ? '<img src="' + esc(r.url) + '" alt="" loading="lazy">'
+      : '<span class="rt-ic">' + (r.url ? resIcon(r) : c.ic) + '</span>') +
+    '</span>' +
+    '<span class="res-main">' +
+    '<span class="res-top"><span class="res-cat c-' + c.key + '">' + c.ic + ' ' + c.label + '</span>' +
+    '<b class="res-title">' + esc(r.title) + '</b></span>' +
+    (r.description ? '<span class="res-sub">' + esc(r.description.replace(/\s+/g, ' ')) + '</span>' : '') +
+    '<span class="res-meta">' + (r.fileName ? esc(r.fileName) + ' · ' : '') +
+    esc(shortDate(r.addedAt)) + ' 등록' + (r.by ? ' · ' + esc(r.by) : '') + '</span>' +
+    '</span>' +
+    '<span class="res-go">›</span></div>';
+}
+function resourcesView() {
+  var canEdit = canManage();
+  var cat = state.ui.resCat || 'all';
+  var all = state.resources.slice().sort(function (a, b) {
+    if (a.addedAt !== b.addedAt) { return a.addedAt < b.addedAt ? 1 : -1; }
+    return 0;
+  });
+  var list = cat === 'all' ? all : all.filter(function (r) { return r.category === cat; });
+  var counts = { all: all.length };
+  RES_CATS.forEach(function (c) { counts[c.key] = all.filter(function (r) { return r.category === c.key; }).length; });
+  var chips = '<div class="res-chips">' +
+    '<button class="res-chip' + (cat === 'all' ? ' on' : '') + '" data-act="resCat" data-cat="all">전체 <b>' + counts.all + '</b></button>' +
+    RES_CATS.map(function (c) {
+      return '<button class="res-chip' + (cat === c.key ? ' on' : '') + '" data-act="resCat" data-cat="' + c.key + '">' +
+        c.ic + ' ' + c.label + ' <b>' + counts[c.key] + '</b></button>';
+    }).join('') + '</div>';
+  var rows = list.map(function (r) { return resRowHTML(r, canEdit); }).join('');
+  var emptyMsg = all.length
+    ? '이 분류에 올린 자료가 없습니다.'
+    : (canEdit ? '아직 올린 자료가 없습니다.<br>아래 <b>＋ 자료 올리기</b>로 도면이나 안내를 올려 주세요.' : '관리자가 아직 자료를 올리지 않았습니다.');
+  return '<div class="card">' +
+    '<div class="card-head"><div><div class="sec-t">📚 자료실</div>' +
+    '<div class="muted">도면 · 기타정보 · 안내를 바로 보고 찾을 수 있어요</div></div>' +
+    '<span class="muted" data-count="resources">' + all.length + '건</span></div>' +
+    nameSearchHTML('resources', '자료명 · 내용 검색...') +
+    chips +
+    (canEdit ? '<button class="btn btn-line sm block res-add" data-act="resNew">＋ 자료 올리기</button>' : '') +
+    '<div class="res-list" data-list="resources">' +
+    (rows || '<div class="empty res-empty"><span class="e-ic">📚</span>' + emptyMsg + '</div>') +
+    '<div class="empty q-empty">검색 결과가 없습니다.</div>' +
+    '</div>' +
+    '<div class="hint">제목 · 설명 · 파일명으로 바로 검색되고, <b>도면 · 기타정보 · 안내</b>로 나눠 볼 수 있어요.</div>' +
+    '</div>' +
+    '<div class="foot-note">자료는 관리자 · 팀장이 올리고, 기술인은 언제든 볼 수 있습니다</div>';
 }
 
 /* =========================================================
@@ -1589,6 +1706,7 @@ function adminView() {
   if (tab === 'teams') { return adminTeams(); }
   if (tab === 'reports') { return adminReports(); }
   if (tab === 'docs') { return docsViewerHTML('admin'); }
+  if (tab === 'resources') { return resourcesView(); }
   return adminDash();
 }
 

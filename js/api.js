@@ -122,23 +122,25 @@ async function updateAdminPasscode(oldCode, newCode) {
   return { ok: true, pass: r.data === true };
 }
 
-/* ---------- Storage ---------- */
-function storagePublicUrl(path) {
-  return DB.url + '/storage/v1/object/public/' + DB.bucket + '/' + path.split('/').map(encodeURIComponent).join('/');
+/* ---------- Storage ----------
+   bucket 을 넘기지 않으면 기존 현장자료 버킷(site-docs) — v40 자료실은 site-resources 를 쓴다 */
+var RESOURCE_BUCKET = 'site-resources';
+function storagePublicUrl(path, bucket) {
+  return DB.url + '/storage/v1/object/public/' + (bucket || DB.bucket) + '/' + path.split('/').map(encodeURIComponent).join('/');
 }
-async function storageUpload(path, blob, mime) {
+async function storageUpload(path, blob, mime, bucket) {
   var enc = path.split('/').map(encodeURIComponent).join('/');
   return rawFetch({
     m: 'POST',
-    path: '/storage/v1/object/' + DB.bucket + '/' + enc,
+    path: '/storage/v1/object/' + (bucket || DB.bucket) + '/' + enc,
     body: blob,
     raw: true,
     headers: { 'Content-Type': mime || 'application/pdf', 'x-upsert': 'true' }
   });
 }
-async function storageRemove(path) {
+async function storageRemove(path, bucket) {
   var enc = path.split('/').map(encodeURIComponent).join('/');
-  return rawFetch({ m: 'DELETE', path: '/storage/v1/object/' + DB.bucket + '/' + enc });
+  return rawFetch({ m: 'DELETE', path: '/storage/v1/object/' + (bucket || DB.bucket) + '/' + enc });
 }
 
 /* ---------- 값 도우미 ---------- */

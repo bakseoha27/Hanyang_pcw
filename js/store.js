@@ -25,6 +25,7 @@ var state = {
   ppeItems: [],               /* 안전보호구·시설물 품목 (ppe_items · 없으면 기본 8종) */
   eduRoster: [],              /* 🎓 교육 인원 (신규자 서류관리 → onboarding_edu_roster · 이름·업체·교육일·홍채일·상태만) */
   docs: { risk: [], spec: [] },
+  resources: [],              /* 자료실 — 도면 · 기타정보 · 안내 (site_resources · v40) */
   draft: null,
   memos: {},                  /* worker_memos · 내가 쓴 개인 메모 { targetId: {memo, at} } */
   ui: {},
@@ -294,6 +295,7 @@ function buildState(d) {
     ppeItems: [],
     eduRoster: Array.isArray(d.eduRoster) ? d.eduRoster : (state.eduRoster || []),
     docs: { risk: [], spec: [] },
+    resources: [],
     draft: state.draft,
     memos: state.memos || {},
     ui: state.ui,
@@ -351,7 +353,10 @@ function buildState(d) {
       location: r.location || '',
       timeFrom: (parts[0] || '').trim(), timeTo: (parts[1] || '').trim(),
       content: r.content || '', note: r.special_note || '',
-      submittedAt: kstHM(r.created_at)
+      submittedAt: kstHM(r.created_at),
+      authorId: r.author_id || '',
+      updatedAt: r.updated_at ? kstHM(r.updated_at) : '',
+      updatedBy: r.updated_by || ''
     };
   });
   state.polls = (d.polls || []).map(function (p) {
@@ -450,6 +455,18 @@ function buildState(d) {
     state.docs[c].sort(function (a, b) { return a.addedAt < b.addedAt ? 1 : -1; });
   });
 
+  /* 자료실 — 도면 · 기타정보 · 안내 (v40) */
+  state.resources = (d.resources || []).map(function (r) {
+    return {
+      id: r.id, title: r.title || '', category: r.category || 'info',
+      description: r.description || '',
+      fileName: r.file_name || '',
+      url: r.file_url || (r.storage_path ? storagePublicUrl(r.storage_path, RESOURCE_BUCKET) : ''),
+      path: r.storage_path || '', fileType: r.file_type || '', fileSize: (+r.file_size || 0),
+      by: r.uploaded_by || '', addedAt: kstDate(r.created_at)
+    };
+  });
+
   /* UI 기본값 · 이전 상태 유지 */
   var ui = prev.ui || {};
   state.ui = {
@@ -466,7 +483,8 @@ function buildState(d) {
     showArchive: !!ui.showArchive,
     personOpen: ui.personOpen || '',
     q_dash: ui.q_dash || '', q_gongsu: ui.q_gongsu || '', q_teams: ui.q_teams || '',
-    q_contacts: ui.q_contacts || '',
+    q_contacts: ui.q_contacts || '', q_resources: ui.q_resources || '',
+    resCat: ui.resCat || 'all',
     myGsMonth: ui.myGsMonth || todayKey().slice(0, 7),
     hcDate: /^\d{4}-\d{2}-\d{2}$/.test(String(ui.hcDate || '')) ? ui.hcDate : todayKey(),
     hcMonth: ui.hcMonth || todayKey().slice(0, 7),
@@ -531,11 +549,13 @@ function fetchTables() {
     '/rest/v1/ppe_signatures?select=*&order=sign_date.desc',
     '/rest/v1/ppe_items?select=*&order=sort_order.asc,created_at.asc',
     /* v31 교육 인원 — 신규자 서류관리(Supabase 함수)에서 최소 필드만 받아 온다 (실패해도 앱은 그대로) */
-    '/rest/v1/rpc/onboarding_edu_roster'
+    '/rest/v1/rpc/onboarding_edu_roster',
+    /* v40 자료실 — 도면 · 기타정보 · 안내 (테이블이 없어도 앱은 그대로) */
+    '/rest/v1/site_resources?select=*&order=created_at.desc'
   ];
   return Promise.all(q.map(function (path) { return apiGet(path); })).then(function (res) {
-    /* schedules · early_leaves · 양중 5개 테이블은 실패해도 앱 전체를 멈추지 않는다 */
-    var soft = [9, 10, 11, 12, 13, 14, 15, 16];
+    /* schedules · early_leaves · 양중 5개 · 교육 · 자료실은 실패해도 앱 전체를 멈추지 않는다 */
+    var soft = [9, 10, 11, 12, 13, 14, 15, 16, 17];
     var bad = res.filter(function (r, i) { return !r.ok && soft.indexOf(i) < 0; })[0];
     if (bad) {
       var e = new Error(bad.error || 'DB 연결 실패');
@@ -559,7 +579,8 @@ function fetchTables() {
       sharedTools: softData(res[13]),
       ppeSigs: softData(res[14]),
       ppeItems: softData(res[15]),
-      eduRoster: softData(res[16])
+      eduRoster: softData(res[16]),
+      resources: softData(res[17])
     };
   });
 }
@@ -585,7 +606,8 @@ function saveCache(raw) {
       sharedTools: raw.sharedTools || [],
       ppeSigs: raw.ppeSigs || [],
       ppeItems: raw.ppeItems || [],
-      eduRoster: raw.eduRoster || []
+      eduRoster: raw.eduRoster || [],
+      resources: raw.resources || []
     };
     localStorage.setItem(CACHE_KEY, JSON.stringify({ at: new Date().toISOString(), d: d }));
   } catch (e) { /* 저장 불가 */ }
@@ -1247,6 +1269,48 @@ function authorLabel(rep) {
   if (!rep) { return '-'; }
   return (rep.authorName || '알 수 없음') + ' (기술인)';
 }
+/* ---------- 작업일보 수정 권한 · 휴무자 자동 제외 (v40 · 2026-12-02) ----------
+   · 작성자 본인(author_id, 없으면 author_name) 또는 관리자·팀장이 수정할 수 있다.
+   · 휴무(leaves · 반려 제외)와 교육중 근태(attendance.work_type='edu')인 사람은
+     그 날짜 작업일보의 작업 인원에서 자동으로 뺀다. */
+function reportIsMine(rep, p) {
+  var who = p || me();
+  if (!rep || !who) { return false; }
+  if (rep.authorId) { return rep.authorId === who.id; }
+  return !!rep.authorName && rep.authorName === who.name;
+}
+function canEditReport(rep, p) {
+  if (!rep) { return false; }
+  if (canManage()) { return true; }
+  return reportIsMine(rep, p);
+}
+/* 그 날짜 작업 인원에서 빼야 할 사람 — 휴무(반려 제외) · 교육중 */
+function reportExcludedPeople(tid, k) {
+  var date = k || todayKey();
+  return teamMembers(tid).filter(function (x) {
+    return !!leaveOn(x, date) || attTypeOf(x, date) === 'edu';
+  }).map(function (x) {
+    var lv = leaveOn(x, date);
+    return { id: x.id, name: x.name, kind: lv ? 'leave' : 'edu', reason: (lv && lv.reason) || '' };
+  });
+}
+function reportExcludedIds(tid, k) {
+  return reportExcludedPeople(tid, k).map(function (x) { return x.id; });
+}
+function reportMemberIds(tid, k) {
+  var ex = reportExcludedIds(tid, k);
+  return teamMembers(tid).map(function (p) { return p.id; }).filter(function (id) { return ex.indexOf(id) < 0; });
+}
+function reportExcludedLabel(tid, k) {
+  var list = reportExcludedPeople(tid, k);
+  if (!list.length) { return ''; }
+  var leave = list.filter(function (x) { return x.kind === 'leave'; }).map(function (x) { return x.name; });
+  var edu = list.filter(function (x) { return x.kind === 'edu'; }).map(function (x) { return x.name; });
+  var parts = [];
+  if (leave.length) { parts.push('휴무자 ' + leave.length + '명'); }
+  if (edu.length) { parts.push('교육중 ' + edu.length + '명'); }
+  return parts.join(' · ') + ' 자동 제외' + (list.length ? ' (' + list.map(function (x) { return x.name; }).join(', ') + ')' : '');
+}
 function pollIsOpen(poll) {
   if (!poll || !poll.open) { return false; }
   if (poll.deadline) {
@@ -1740,7 +1804,8 @@ function insertReport(rep) {
     m: 'POST', path: '/rest/v1/daily_reports', prefer: 'return=minimal', label: '작업일보 제출',
     body: {
       id: rep.id, report_date: rep.date, team_id: rep.teamId || null, team_name: rep.teamName || null,
-      author_name: rep.authorName || null, member_names_json: rep.memberNames || [],
+      author_name: rep.authorName || null, author_id: rep.authorId || null,
+      member_names_json: rep.memberNames || [],
       location: rep.location || null, work_time: (rep.timeFrom || '') + ' ~ ' + (rep.timeTo || ''),
       content: rep.content || null, special_note: rep.note || null
     }
@@ -1753,7 +1818,8 @@ function patchReport(rep) {
       team_name: rep.teamName || null, author_name: rep.authorName || null,
       member_names_json: rep.memberNames || [], location: rep.location || null,
       work_time: (rep.timeFrom || '') + ' ~ ' + (rep.timeTo || ''),
-      content: rep.content || null, special_note: rep.note || null
+      content: rep.content || null, special_note: rep.note || null,
+      updated_at: new Date().toISOString(), updated_by: rep.updatedBy || rep.authorName || null
     }
   });
 }
@@ -1831,6 +1897,20 @@ function schedShiftMonth(n) {
 }
 function deleteDocument(id) {
   return apiWrite({ m: 'DELETE', path: '/rest/v1/documents?id=' + sbEq(id), label: 'PDF 삭제' });
+}
+/* ---------- 자료실 (site_resources · v40) ---------- */
+function insertResourceDb(r) {
+  return apiWrite({
+    m: 'POST', path: '/rest/v1/site_resources', prefer: 'return=minimal', label: '자료 등록',
+    body: {
+      id: r.id, title: r.title, category: r.category || 'info', description: r.description || null,
+      file_name: r.fileName || null, file_url: r.url || null, storage_path: r.path || null,
+      file_type: r.fileType || null, file_size: r.fileSize || null, uploaded_by: r.by || null
+    }
+  });
+}
+function deleteResourceDb(id) {
+  return apiWrite({ m: 'DELETE', path: '/rest/v1/site_resources?id=' + sbEq(id), label: '자료 삭제' });
 }
 function insertTeam(name) {
   var t = { id: uuid(), name: name, leaderId: null };

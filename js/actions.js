@@ -537,6 +537,7 @@ function openReportDetail(id) {
     '<div class="kv"><span>작성자</span><b>' + esc(authorLabel(r)) + '</b></div>' +
     '<div class="kv"><span>날짜</span><b>' + longDate(r.date) + '</b></div>' +
     '<div class="kv"><span>제출 시각</span><b>' + esc(r.submittedAt) + '</b></div>' +
+    (r.updatedAt ? '<div class="kv"><span>마지막 수정</span><b>' + esc(r.updatedAt) + (r.updatedBy ? ' · ' + esc(r.updatedBy) : '') + '</b></div>' : '') +
     '<div class="kv"><span>작업위치</span><b>' + esc(r.location) + '</b></div>' +
     '<div class="kv"><span>작업시간</span><b>' + esc(r.timeFrom) + ' ~ ' + esc(r.timeTo) + '</b></div>' +
     '<div class="kv"><span>투입 인원</span><b>' + names.length + '명</b></div>' +
@@ -548,7 +549,122 @@ function openReportDetail(id) {
     '<div class="sect"><div class="sect-t">투입 명단</div>' +
     '<div class="chips">' + (names.map(function (n) { return '<span class="chip">' + esc(n) + '</span>'; }).join('') || '<span class="muted">없음</span>') + '</div>' +
     '</div>';
-  openSheet('작업일보 상세', body, '<button class="btn btn-ghost" data-act="closeSheet">닫기</button>');
+  openSheet('작업일보 상세', body,
+    '<button class="btn btn-ghost" data-act="closeSheet">닫기</button>' +
+    (canManage() ? '<button class="btn btn-primary" data-act="repEditOpen" data-id="' + r.id + '">✎ 일보 수정</button>' : ''));
+}
+
+/* 관리자·팀장 작업일보 수정 시트 (v40) — 작성자 이름 · 제출 시각은 그대로 */
+function openReportEdit(id) {
+  if (!canManage()) { toast('관리자·팀장만 수정할 수 있습니다.'); return; }
+  var r = state.reports.filter(function (x) { return x.id === id; })[0];
+  if (!r) { toast('작업일보를 찾지 못했어요.'); return; }
+  window.__repEditId = r.id;
+  var t = teamById(r.teamId);
+  var ex = reportExcludedPeople(r.teamId, r.date).filter(function (x) {
+    return (r.memberNames || []).indexOf(x.name) >= 0;
+  });
+  var body = '<div class="muted" style="margin:-4px 0 10px">' +
+    esc(t ? t.name : (r.teamName || '')) + ' · ' + longDate(r.date) + ' · 작성자 ' + esc(authorLabel(r)) + '</div>' +
+    '<div class="grid2">' +
+    '<label class="field"><span>작업위치</span><input id="rp_loc" value="' + esc(r.location) + '"></label>' +
+    '<label class="field"><span>작업시간</span><div class="time-row">' +
+    '<input id="rp_from" value="' + esc(r.timeFrom) + '" inputmode="numeric">' +
+    '<span>~</span>' +
+    '<input id="rp_to" value="' + esc(r.timeTo) + '" inputmode="numeric"></div></label>' +
+    '</div>' +
+    '<label class="field"><span>작업내용</span>' +
+    '<textarea class="mono rep-input" rows="8" id="rp_content">' + esc(r.content) + '</textarea></label>' +
+    '<label class="field"><span>특이사항</span>' +
+    '<textarea rows="2" id="rp_note">' + esc(r.note || '') + '</textarea></label>' +
+    (ex.length
+      ? '<div class="auto-ex">🙅 저장하면 <b>' + esc(ex.map(function (x) { return x.name; }).join(' · ')) + '</b> 님은 휴무 · 교육중이라 <b>작업 인원에서 빠집니다</b>.</div>'
+      : '') +
+    '<div class="hint">작성자 이름 · 제출 시각은 그대로 두고 내용만 고칩니다 · 수정한 사람(' + esc(me() ? me().name : '') + ')이 기록에 남습니다.</div>';
+  openSheet('작업일보 수정', body,
+    '<button class="btn btn-ghost" data-act="closeSheet">취소</button>' +
+    '<button class="btn btn-primary" data-act="repEditSave">저장</button>');
+}
+
+/* ---------------- 📚 자료실 (v40) ---------------- */
+var resUploading = false;
+var resPdfOpen = false;
+
+function resObjectPath(cat, file) {
+  var m = /\.([a-zA-Z0-9]{1,8})$/.exec(file.name || '');
+  var ext = m ? '.' + m[1].toLowerCase() : '';
+  var t = Date.now();
+  var rnd = Math.random().toString(36).replace(/[^a-z0-9]/g, '').slice(0, 6) || 'x';
+  return cat + '/' + todayKey().replace(/-/g, '') + '_' + t + '_' + rnd + ext;
+}
+function resFilePicked(input) {
+  var f = input.files && input.files[0];
+  var box = document.getElementById('rs_file_name');
+  if (box) {
+    box.innerHTML = f
+      ? '선택한 파일 · <b>' + esc(f.name) + '</b> (' + resSizeText(f.size) + ')'
+      : '파일 없이 제목 · 설명만 올려도 됩니다.';
+  }
+}
+function openResourceNew() {
+  if (!canManage()) { toast('관리자·팀장만 자료를 올릴 수 있습니다.'); return; }
+  var cur = (state.ui.resCat && state.ui.resCat !== 'all') ? state.ui.resCat : 'drawing';
+  var body = '<div class="muted" style="margin:-4px 0 10px">도면 · 기타정보 · 안내를 올리면 기술인 <b>자료</b> 탭에 바로 보입니다.</div>' +
+    '<label class="field"><span>제목</span><input id="rs_title" maxlength="80" placeholder="예) P5 4F 배관 도면 (Rev.3)"></label>' +
+    '<label class="field"><span>분류</span><select id="rs_cat">' +
+    RES_CATS.map(function (c) {
+      return '<option value="' + c.key + '"' + (c.key === cur ? ' selected' : '') + '>' + c.ic + ' ' + c.label + '</option>';
+    }).join('') + '</select></label>' +
+    '<label class="field"><span>설명 · 메모</span><textarea id="rs_desc" rows="3" placeholder="예) A-B 49-50 구간 · 3층 전체 배관"></textarea></label>' +
+    '<label class="upload-box res-pick"><input type="file" id="rs_file" class="res-in" accept="application/pdf,image/*,.pdf,.png,.jpg,.jpeg,.heic,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.dwg" hidden>' +
+    '<span class="ub-ic">＋</span><span class="ub-tx">파일 선택 · PDF · 이미지 · 문서 (50MB)</span></label>' +
+    '<div class="hint" id="rs_file_name">파일 없이 제목 · 설명만 올려도 됩니다.</div>';
+  openSheet('📚 자료 올리기', body,
+    '<button class="btn btn-ghost" data-act="closeSheet">취소</button>' +
+    '<button class="btn btn-primary" data-act="resSave">저장</button>');
+}
+function openResource(id, keepPdf) {
+  var r = state.resources.filter(function (x) { return x.id === id; })[0];
+  if (!r) { toast('자료를 찾지 못했어요.'); return; }
+  if (!keepPdf) { resPdfOpen = false; }
+  window.__resZoom = 1;
+  var c = resCat(r.category);
+  var kind = resFileKind(r);
+  var body = '<div class="res-dhead">' +
+    '<span class="res-cat c-' + c.key + '">' + c.ic + ' ' + c.label + '</span>' +
+    '<div class="res-dtitle">' + esc(r.title) + '</div>' +
+    '<div class="res-dmeta">' +
+    (r.fileName ? esc(r.fileName) + (r.fileSize ? ' · ' + resSizeText(r.fileSize) : '') + ' · ' : '') +
+    esc(shortDate(r.addedAt)) + ' 등록' + (r.by ? ' · ' + esc(r.by) : '') + '</div></div>' +
+    (r.description ? '<div class="res-desc">' + esc(r.description) + '</div>' : '');
+  if (!r.url) {
+    body += '<div class="empty" style="padding:16px 4px">첨부파일 없이 올린 자료입니다.</div>';
+  } else if (kind === 'img') {
+    body += '<div class="res-zoombtns">' +
+      '<button class="rz-btn" data-act="resZoom" data-d="-" aria-label="축소">−</button>' +
+      '<span class="rz-lab" id="resZoomLab">100%</span>' +
+      '<button class="rz-btn" data-act="resZoom" data-d="+" aria-label="확대">＋</button>' +
+      '<button class="rz-btn wide" data-act="resZoom" data-d="0">원래대로</button></div>' +
+      '<div class="res-view" id="resView"><img id="resImg" src="' + esc(r.url) + '" alt="' + esc(r.title) + '"></div>' +
+      '<div class="btn-row" style="margin-top:10px">' +
+      '<a class="btn btn-ghost sm" href="' + esc(r.url) + '" target="_blank" rel="noopener">새 창으로 크게</a>' +
+      '<a class="btn btn-primary sm" href="' + esc(r.url) + '" download="' + esc(r.fileName || 'resource') + '">다운로드</a></div>' +
+      '<div class="hint"><b>＋ / −</b>로 확대 · 축소하고, 그림을 끌어서(스크롤) 나머지 부분을 볼 수 있어요.</div>';
+  } else if (kind === 'pdf') {
+    body += '<div class="btn-row">' +
+      '<a class="btn btn-ghost sm" href="' + esc(r.url) + '" target="_blank" rel="noopener">다운로드</a>' +
+      '<a class="btn btn-primary sm" href="' + esc(r.url) + '" target="_blank" rel="noopener">PDF 열기</a></div>' +
+      '<button class="btn btn-line sm block" style="margin-top:8px" data-act="resPdfToggle" data-id="' + r.id + '">' +
+      (resPdfOpen ? '미리보기 접기' : '여기서 미리보기') + '</button>' +
+      (resPdfOpen ? '<div class="pdf-view"><iframe class="pdf-frame" src="' + esc(r.url) + '" title="' + esc(r.title) + '"></iframe></div>' : '') +
+      '<div class="hint"><b>PDF 열기</b>를 누르면 휴대폰 PDF 앱에서 크게 볼 수 있어요.</div>';
+  } else {
+    body += '<div class="btn-row"><a class="btn btn-primary sm block" href="' + esc(r.url) + '" target="_blank" rel="noopener">파일 열기 / 내려받기</a></div>' +
+      '<div class="hint">휴대폰에서 바로 안 열리면 다운로드 폴더에서 열어 주세요.</div>';
+  }
+  openSheet('자료', body,
+    '<button class="btn btn-ghost" data-act="closeSheet">닫기</button>' +
+    (canManage() ? '<button class="btn btn-danger" data-act="resDel" data-id="' + r.id + '">삭제</button>' : ''));
 }
 
 /* ---------------- PDF 업로드 (Storage) ----------------
@@ -2726,14 +2842,16 @@ var ACTIONS = {
       .sort(function (a, b) { return a.date < b.date ? 1 : -1; })[0];
     if (!prev) { toast('불러올 이전 작업일보가 없어요.'); return; }
     var d = ensureDraft(tid);
+    var ex = reportExcludedIds(tid, todayKey());
     d.memberIds = state.people.filter(function (q) {
-      return (prev.memberNames || []).indexOf(q.name) >= 0;
+      return (prev.memberNames || []).indexOf(q.name) >= 0 && ex.indexOf(q.id) < 0;
     }).map(function (q) { return q.id; });
     d.location = prev.location;
     d.timeFrom = prev.timeFrom;
     d.timeTo = prev.timeTo;
     render();
-    toast(longDate(prev.date) + ' 명단 ' + d.memberIds.length + '명을 불러왔어요');
+    toast(longDate(prev.date) + ' 명단 ' + d.memberIds.length + '명을 불러왔어요' +
+      (ex.length ? '<br>휴무자 · 교육중 ' + ex.length + '명은 자동으로 뺐습니다' : ''));
   },
   loadPrevReport: function () {
     var p = me();
@@ -2757,8 +2875,9 @@ var ACTIONS = {
     d.content = prev.content || d.content;
     d.note = prev.note || '';
     if (!d.memberIds.length) {
+      var ex = reportExcludedIds(tid, todayKey());
       d.memberIds = state.people.filter(function (q) {
-        return (prev.memberNames || []).indexOf(q.name) >= 0;
+        return (prev.memberNames || []).indexOf(q.name) >= 0 && ex.indexOf(q.id) < 0;
       }).map(function (q) { return q.id; });
     }
     render();
@@ -2788,20 +2907,32 @@ var ACTIONS = {
     var d = ensureDraft(tid);
     var loc = ($('[data-draft="location"]') ? $('[data-draft="location"]').value : d.location || '').trim();
     if (!loc) { toast('작업위치를 입력해 주세요.'); return; }
-    if (!d.memberIds.length) { toast('작업자 명단을 한 명 이상 넣어 주세요.'); return; }
+    /* 휴무(반려 제외) · 교육중 인원은 제출할 때도 작업 인원에서 뺄다 (v40) */
+    var exIds = reportExcludedIds(tid, todayKey());
+    var ids = d.memberIds.filter(function (id) { return exIds.indexOf(id) < 0; });
+    if (!ids.length) {
+      toast('작업자 명단을 한 명 이상 넣어 주세요.' +
+        (exIds.length ? '<br>휴무자 · 교육중 ' + exIds.length + '명은 자동으로 빠집니다.' : ''));
+      return;
+    }
     var noteEl = $('#repNote');
     var noteVal = noteEl ? noteEl.value.trim() : (d.note || '');
     var contentEl = $('[data-draft="content"]');
     var contentVal = contentEl ? contentEl.value : d.content;
     var editingId = d.editingId || null;
-    var names = d.memberIds.map(function (id) { var q = personById(id); return q ? q.name : ''; }).filter(Boolean);
+    var orig = editingId ? state.reports.filter(function (r) { return r.id === editingId; })[0] : null;
+    var names = ids.map(function (id) { var q = personById(id); return q ? q.name : ''; }).filter(Boolean);
     var rep = {
       id: editingId || uuid(), teamId: tid,
       teamName: teamById(tid) ? teamById(tid).name : null,
-      date: todayKey(), authorName: p.name, authorRole: '기술인',
-      memberIds: d.memberIds.slice(), memberNames: names,
+      date: todayKey(),
+      authorName: orig ? orig.authorName : p.name,
+      authorId: orig ? (orig.authorId || '') : p.id,
+      authorRole: '기술인',
+      memberIds: ids.slice(), memberNames: names,
       location: loc, timeFrom: d.timeFrom || '08:00', timeTo: d.timeTo || '17:00',
-      content: contentVal, note: noteVal, submittedAt: nowHM()
+      content: contentVal, note: noteVal, submittedAt: orig ? orig.submittedAt : nowHM(),
+      updatedAt: editingId ? nowHM() : '', updatedBy: editingId ? p.name : ''
     };
     if (editingId) {
       patchReport(rep);
@@ -2815,21 +2946,29 @@ var ACTIONS = {
     state.ui.reportRewrite = null;
     state.draft = null;
     render();
-    toast('작업일보 제출 완료 · ' + rep.submittedAt + '<br>관리자 작업일보함에 등록됐어요');
+    toast((editingId ? '작업일보 <b>수정 완료</b>' : '작업일보 제출 완료') + ' · ' + rep.submittedAt +
+      '<br>' + (editingId ? '관리자 작업일보함에도 바로 반영됐어요' : '관리자 작업일보함에 등록됐어요') +
+      (exIds.length ? '<br>휴무자 · 교육중 ' + exIds.length + '명은 작업 인원에서 뺐습니다' : ''));
   },
   reportRewrite: function () {
     var p = me();
     var tid = p ? p.teamId : null;
     var rep = findReport(tid, todayKey());
     if (!rep) { return; }
-    state.draft = {
-      teamId: tid, memberIds: rep.memberIds.slice(), location: rep.location,
-      timeFrom: rep.timeFrom, timeTo: rep.timeTo, content: rep.content,
-      note: rep.note || '', editingId: rep.id
-    };
+    if (!canEditReport(rep, p)) { toast('작성한 사람만 수정할 수 있어요.'); return; }
+    var d = ensureDraft(tid);
+    var ex = reportExcludedIds(tid, todayKey());
+    d.memberIds = (rep.memberIds || []).filter(function (id) { return ex.indexOf(id) < 0; });
+    d.location = rep.location;
+    d.timeFrom = rep.timeFrom;
+    d.timeTo = rep.timeTo;
+    d.content = rep.content;
+    d.note = rep.note || '';
+    d.editingId = rep.id;
     state.ui.reportRewrite = rep.id;
     render();
-    toast('수정할 수 있게 열었어요. 고친 뒤 다시 제출해 주세요.');
+    toast('수정할 수 있게 열었어요. 고친 뒤 <b>수정 저장</b>을 눌러 주세요.' +
+      (ex.length ? '<br>휴무자 · 교육중 ' + ex.length + '명은 명단에서 뺐습니다' : ''));
   },
 
   pollExpand: function (el) {
@@ -2912,6 +3051,120 @@ var ACTIONS = {
     closeSheet();
     render();
     toast('PDF를 삭제했어요');
+  },
+
+  /* ----- 📚 자료실 (v40) ----- */
+  resCat: function (el) {
+    state.ui.resCat = el.getAttribute('data-cat') || 'all';
+    render();
+  },
+  resOpen: function (el) { openResource(el.getAttribute('data-id')); },
+  resNew: function () { openResourceNew(); },
+  resSave: async function () {
+    if (!canManage()) { toast('관리자·팀장만 자료를 올릴 수 있습니다.'); return; }
+    if (resUploading) { toast('다른 자료를 올리는 중입니다.<br>잠시만 기다려 주세요.'); return; }
+    var title = ($('#rs_title') ? $('#rs_title').value : '').trim();
+    var cat = ($('#rs_cat') ? $('#rs_cat').value : 'info');
+    var desc = ($('#rs_desc') ? $('#rs_desc').value : '').trim();
+    var input = document.getElementById('rs_file');
+    var file = (input && input.files && input.files[0]) || null;
+    if (!title) { toast('자료 제목을 적어 주세요.'); return; }
+    if (file && file.size > 50 * 1024 * 1024) {
+      toast('파일은 50MB 이하만 올릴 수 있어요.<br>(' + (file.size / 1024 / 1024).toFixed(1) + 'MB)');
+      return;
+    }
+    var meNow = me();
+    var r = {
+      id: uuid(), title: title, category: cat, description: desc,
+      fileName: file ? file.name : '', fileType: file ? (file.type || '') : '',
+      fileSize: file ? file.size : 0, by: meNow ? meNow.name : '', addedAt: todayKey()
+    };
+    resUploading = true;
+    try {
+      if (file) {
+        var mb = (file.size / 1024 / 1024).toFixed(1);
+        toast('자료 업로드 중… (' + mb + 'MB)<br><b>' + esc(file.name) + '</b>');
+        var path = resObjectPath(cat, file);
+        var up = await withTimeout(
+          storageUpload(path, file, file.type || 'application/octet-stream', RESOURCE_BUCKET), 90000,
+          '업로드가 90초 안에 끝나지 않았어요. 전화·와이파이 상태를 확인하고 다시 시도해 주세요.');
+        if (!up || !up.ok) {
+          var why = up ? String(up.error || ('HTTP ' + up.status)) : '알 수 없는 오류';
+          toast('자료 업로드에 실패했어요.<br><b>' + esc(why) + '</b><br>잠시 후 다시 시도해 주세요.');
+          return;
+        }
+        r.path = path;
+        r.url = storagePublicUrl(path, RESOURCE_BUCKET);
+        r.fileType = file.type || '';
+        r.fileSize = file.size;
+      }
+      state.resources.unshift(r);
+      insertResourceDb(r);
+      state.ui.resCat = cat;
+      closeSheet();
+      render();
+      toast('자료 등록 완료 · <b>' + esc(r.title) + '</b><br>' + resCat(cat).label + '에 올렸어요');
+    } catch (e) {
+      toast('자료 업로드에 실패했어요.<br>' + esc((e && e.message) || '알 수 없는 오류'));
+    } finally {
+      resUploading = false;
+    }
+  },
+  resZoom: function (el) {
+    var d = el.getAttribute('data-d');
+    var img = document.getElementById('resImg');
+    if (!img) { return; }
+    var z = window.__resZoom || 1;
+    if (d === '+') { z = Math.min(4, z + 0.5); }
+    else if (d === '-') { z = Math.max(1, z - 0.5); }
+    else { z = 1; }
+    window.__resZoom = z;
+    img.style.width = Math.round(z * 100) + '%';
+    var lab = document.getElementById('resZoomLab');
+    if (lab) { lab.textContent = Math.round(z * 100) + '%'; }
+  },
+  resPdfToggle: function (el) { openResource(el.getAttribute('data-id'), true); },
+  resDel: function (el) {
+    if (!canManage()) { toast('관리자·팀장만 삭제할 수 있습니다.'); return; }
+    var id = el.getAttribute('data-id');
+    var r = state.resources.filter(function (x) { return x.id === id; })[0];
+    confirmSheet('자료를 삭제할까요?',
+      '<b>' + esc(r ? r.title : '자료') + '</b><br>파일까지 함께 지우고 기술인 화면에서도 바로 사라집니다.',
+      '삭제', 'doResDel', 'data-id="' + id + '"');
+  },
+  doResDel: function (el) {
+    var id = el.getAttribute('data-id');
+    var f = state.resources.filter(function (x) { return x.id === id; })[0];
+    state.resources = state.resources.filter(function (x) { return x.id !== id; });
+    deleteResourceDb(id);
+    if (f && f.path) { storageRemove(f.path, RESOURCE_BUCKET); }
+    closeSheet();
+    render();
+    toast('자료를 삭제했어요');
+  },
+  repEditOpen: function (el) { openReportEdit(el.getAttribute('data-id')); },
+  repEditSave: function () {
+    if (!canManage()) { toast('관리자·팀장만 수정할 수 있습니다.'); return; }
+    var id = window.__repEditId;
+    var r = state.reports.filter(function (x) { return x.id === id; })[0];
+    if (!r) { toast('작업일보를 찾지 못했어요.'); return; }
+    var loc = ($('#rp_loc') ? $('#rp_loc').value : '').trim();
+    if (!loc) { toast('작업위치를 적어 주세요.'); return; }
+    var exNames = reportExcludedPeople(r.teamId, r.date).map(function (x) { return x.name; });
+    var names = (r.memberNames || []).filter(function (n) { return exNames.indexOf(n) < 0; });
+    r.location = loc;
+    r.timeFrom = ($('#rp_from') ? $('#rp_from').value : '').trim();
+    r.timeTo = ($('#rp_to') ? $('#rp_to').value : '').trim();
+    r.content = ($('#rp_content') ? $('#rp_content').value : '');
+    r.note = ($('#rp_note') ? $('#rp_note').value : '').trim();
+    r.memberNames = names;
+    r.memberIds = state.people.filter(function (q) { return names.indexOf(q.name) >= 0; }).map(function (q) { return q.id; });
+    r.updatedAt = nowHM();
+    r.updatedBy = me() ? me().name : '';
+    patchReport(r);
+    closeSheet();
+    render();
+    toast('작업일보를 수정했어요' + (exNames.length ? '<br>휴무자 · 교육중 ' + exNames.length + '명은 작업 인원에서 뺐습니다' : ''));
   },
   openNotice: function (el) { openNoticeDetail(el.getAttribute('data-id')); },
   openNoticeList: function () { openNoticeList(); },
@@ -4162,6 +4415,7 @@ function onChange(e) {
   if (el.classList && el.classList.contains('pdf-in')) {
     handlePdfUpload(el);
   }
+  if (el.id === 'rs_file') { resFilePicked(el); }
 }
 
 function onKey(e) {
