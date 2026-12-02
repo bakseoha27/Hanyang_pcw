@@ -26,6 +26,7 @@ var state = {
   eduRoster: [],              /* 🎓 교육 인원 (신규자 서류관리 → onboarding_edu_roster · 이름·업체·교육일·홍채일·상태만) */
   docs: { risk: [], spec: [] },
   resources: [],              /* 자료실 — 도면 · 기타정보 · 안내 (site_resources · v40) */
+  resCats: [],                /* 자료실 분류 (resource_categories · v41 · 없으면 기본 3종) */
   draft: null,
   memos: {},                  /* worker_memos · 내가 쓴 개인 메모 { targetId: {memo, at} } */
   ui: {},
@@ -296,6 +297,7 @@ function buildState(d) {
     eduRoster: Array.isArray(d.eduRoster) ? d.eduRoster : (state.eduRoster || []),
     docs: { risk: [], spec: [] },
     resources: [],
+    resCats: [],
     draft: state.draft,
     memos: state.memos || {},
     ui: state.ui,
@@ -456,6 +458,15 @@ function buildState(d) {
   });
 
   /* 자료실 — 도면 · 기타정보 · 안내 (v40) */
+  state.resCats = (d.resCats || []).map(function (t) {
+    return {
+      id: t.id, key: t.key || '', label: t.label || t.key || '', ic: t.icon || '📁',
+      sortOrder: (t.sort_order === null || t.sort_order === undefined) ? 100 : (+t.sort_order || 0)
+    };
+  }).filter(function (c) { return !!c.key; }).sort(function (a, b) {
+    if (a.sortOrder !== b.sortOrder) { return a.sortOrder - b.sortOrder; }
+    return a.label.localeCompare(b.label, 'ko');
+  });
   state.resources = (d.resources || []).map(function (r) {
     return {
       id: r.id, title: r.title || '', category: r.category || 'info',
@@ -551,11 +562,13 @@ function fetchTables() {
     /* v31 교육 인원 — 신규자 서류관리(Supabase 함수)에서 최소 필드만 받아 온다 (실패해도 앱은 그대로) */
     '/rest/v1/rpc/onboarding_edu_roster',
     /* v40 자료실 — 도면 · 기타정보 · 안내 (테이블이 없어도 앱은 그대로) */
-    '/rest/v1/site_resources?select=*&order=created_at.desc'
+    '/rest/v1/site_resources?select=*&order=created_at.desc',
+    /* v41 자료실 분류 이름·아이콘·추가 분류 (resource_categories · 없으면 기본 3종) */
+    '/rest/v1/resource_categories?select=*&order=sort_order.asc,created_at.asc'
   ];
   return Promise.all(q.map(function (path) { return apiGet(path); })).then(function (res) {
     /* schedules · early_leaves · 양중 5개 · 교육 · 자료실은 실패해도 앱 전체를 멈추지 않는다 */
-    var soft = [9, 10, 11, 12, 13, 14, 15, 16, 17];
+    var soft = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
     var bad = res.filter(function (r, i) { return !r.ok && soft.indexOf(i) < 0; })[0];
     if (bad) {
       var e = new Error(bad.error || 'DB 연결 실패');
@@ -580,7 +593,8 @@ function fetchTables() {
       ppeSigs: softData(res[14]),
       ppeItems: softData(res[15]),
       eduRoster: softData(res[16]),
-      resources: softData(res[17])
+      resources: softData(res[17]),
+      resCats: softData(res[18])
     };
   });
 }
@@ -607,7 +621,8 @@ function saveCache(raw) {
       ppeSigs: raw.ppeSigs || [],
       ppeItems: raw.ppeItems || [],
       eduRoster: raw.eduRoster || [],
-      resources: raw.resources || []
+      resources: raw.resources || [],
+      resCats: raw.resCats || []
     };
     localStorage.setItem(CACHE_KEY, JSON.stringify({ at: new Date().toISOString(), d: d }));
   } catch (e) { /* 저장 불가 */ }

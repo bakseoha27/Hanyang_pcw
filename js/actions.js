@@ -526,6 +526,79 @@ function openPollAdmin(id) {
     (isAdminView() ? '<button class="btn btn-line" data-act="pollPush" data-id="' + poll.id + '">📢 전체 알림</button>' : ''));
 }
 
+/* ---------------- 작업일보함 — 조 이름 누르면 그 조 작업일보 창 (v41) ---------------- */
+function composeTeamReportText(rep, t) {
+  if (!rep) { return ''; }
+  var names = rep.memberNames || [];
+  var leader = t ? leaderOf(t.id) : null;
+  var lines = [];
+  lines.push('■ ' + (t ? t.name : (rep.teamName || '')) + ' — ' + longDate(rep.date));
+  if (leader) { lines.push('반장 : ' + leader.name); }
+  lines.push('작성자 : ' + authorLabel(rep));
+  lines.push('투입 : ' + names.length + '명 (' + (names.join(', ') || '-') + ')');
+  lines.push('작업위치 : ' + (rep.location || '-'));
+  lines.push('작업시간 : ' + (rep.timeFrom || '-') + ' ~ ' + (rep.timeTo || '-'));
+  lines.push('작업내용 :');
+  String(rep.content || '').split('\n').forEach(function (l) { lines.push('  ' + l); });
+  lines.push('특이사항 : ' + (rep.note ? String(rep.note).replace(/\n/g, ' / ') : '없음'));
+  lines.push('제출 : ' + (rep.submittedAt || '-'));
+  return lines.join('\n');
+}
+
+function openTeamReportSheet(tid, date) {
+  var t = teamById(tid);
+  if (!t) { toast('조를 찾지 못했어요 · 새로고침 후 다시 시도해 주세요.'); return; }
+  var d = date || state.ui.reportDate || todayKey();
+  var rep = findReport(tid, d);
+  var mem = teamMembers(tid);
+  var leader = leaderOf(tid);
+  var names = rep ? (rep.memberNames || []) : [];
+  var body = '<div class="rts-h">' +
+    '<div class="rts-h1">' + esc(t.name) + '</div>' +
+    '<div class="rts-h2">' + longDate(d) + ' · 반장 ' + (leader ? esc(leader.name) : '미지정') + ' · 조원 ' + mem.length + '명</div>' +
+    '</div>';
+  if (rep) {
+    body += '<div class="sect">' +
+      '<div class="kv"><span>작성자</span><b>' + esc(authorLabel(rep)) + '</b></div>' +
+      '<div class="kv"><span>제출 시각</span><b>' + esc(rep.submittedAt || '-') + '</b></div>' +
+      (rep.updatedAt ? '<div class="kv"><span>마지막 수정</span><b>' + esc(rep.updatedAt) + (rep.updatedBy ? ' · ' + esc(rep.updatedBy) : '') + '</b></div>' : '') +
+      '<div class="kv"><span>작업위치</span><b>' + esc(rep.location || '-') + '</b></div>' +
+      '<div class="kv"><span>작업시간</span><b>' + esc(rep.timeFrom || '-') + ' ~ ' + esc(rep.timeTo || '-') + '</b></div>' +
+      '<div class="kv"><span>투입 인원</span><b>' + names.length + '명</b></div>' +
+      '</div>' +
+      '<div class="sect"><div class="sect-t">작업내용</div>' +
+      '<div class="rep-content" style="margin-top:6px">' + esc(rep.content || '') + '</div></div>' +
+      '<div class="sect"><div class="sect-t">특이사항</div>' +
+      '<div class="rep-note">' + (rep.note ? esc(rep.note).replace(/\n/g, '<br>') : '<span class="muted">없음</span>') + '</div></div>' +
+      '<div class="sect"><div class="sect-t">투입 명단</div>' +
+      '<div class="chips">' + (names.map(function (n) { return '<span class="chip">' + esc(n) + '</span>'; }).join('') || '<span class="muted">없음</span>') + '</div>' +
+      '<button class="btn btn-line sm block" style="margin-top:10px" data-act="repCopy" data-id="' + rep.id + '">📋 이 일보 복사</button>' +
+      '</div>';
+  } else {
+    var ex = reportExcludedPeople(tid, d);
+    body += '<div class="rts-none"><b>' + longDate(d) + ' 제출된 작업일보가 없습니다.</b>' +
+      '<span>기술인이 일보를 제출하면 이 창에서 바로 볼 수 있어요.</span>' +
+      (ex.length ? '<span class="rts-ex">' + ex.map(function (x) { return esc(x.name) + '(' + (x.kind === 'edu' ? '교육' : '휴무') + ')'; }).join(' · ') + ' 는 이 날 작업 인원에서 빠집니다.</span>' : '') +
+      '</div>';
+  }
+  /* 최근 작성 내역 (다른 날짜) */
+  var recent = state.reports.filter(function (x) { return x.teamId === tid && x.date !== d; })
+    .sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 5);
+  body += '<div class="sect"><div class="sect-t">최근 작성 내역</div>' +
+    (recent.length
+      ? '<div class="rts-recent">' + recent.map(function (r) {
+        return '<button class="rts-row" data-act="reportDetail" data-id="' + r.id + '">' +
+          '<span class="rts-date">' + shortDate(r.date) + ' <em>(' + wd(r.date) + ')</em></span>' +
+          '<span class="rts-loc">' + esc(r.location || '-') + '</span>' +
+          '<span class="rts-go">›</span></button>';
+      }).join('') + '</div>'
+      : '<div class="muted" style="font-size:12px">아직 작성된 작업일보가 없습니다.</div>') +
+    '</div>';
+  openSheet('📝 ' + t.name + ' 작업일보', body,
+    '<button class="btn btn-ghost" data-act="closeSheet">닫기</button>' +
+    (rep && canManage() ? '<button class="btn btn-primary" data-act="repEditOpen" data-id="' + rep.id + '">✎ 일보 수정</button>' : ''));
+}
+
 /* ---------------- 작업일보 상세 ---------------- */
 function openReportDetail(id) {
   var r = state.reports.filter(function (x) { return x.id === id; })[0];
@@ -606,14 +679,47 @@ function resFilePicked(input) {
       : '파일 없이 제목 · 설명만 올려도 됩니다.';
   }
 }
+/* ---------------- 📚 자료실 분류 이름 변경 · 추가 (v41 · 2026-12-02) ----------------
+   · 분류 칩을 0.48초 꾹 누르면 이름 · 아이콘 변경 모달
+   · 칩 줄 끝 `＋` 로 새 분류 추가 · 자료가 있으면 옮길 분류를 골라 삭제
+   · 저장은 Supabase resource_categories → 모든 기기(기술인 화면 포함)에 같이 반영 */
+var RES_ICONS = ['📐', '📄', '📌', '📁', '🗂', '📋', '🛠', '🔧', '📊', '📷', '⚠️', '🖼'];
+var resCatEditKey = '';
+
+function openResCatEdit(key) {
+  if (!canManageResources()) { toast('관리자·팀장만 분류를 바꿀 수 있습니다.'); return; }
+  var isNew = !key;
+  var c = isNew ? { key: '', label: '', ic: '📁' } : resCat(key);
+  if (!isNew && !resCatList().filter(function (x) { return x.key === key; }).length) {
+    toast('그 분류를 찾지 못했어요 · 새로고침 후 다시 시도해 주세요.'); return;
+  }
+  resCatEditKey = key || '';
+  state.ui.resCatIcon = c.ic || '📁';
+  var body = '<div class="muted" style="margin:-4px 0 10px">' +
+    (isNew ? '새 분류를 만듭니다. 분류 칩과 <b>＋ 자료 올리기</b>의 분류 선택에 바로 나타납니다.'
+      : '분류 이름과 아이콘을 바꿉니다. 이미 올린 자료는 그대로 이 분류에 남습니다.') + '</div>' +
+    '<label class="field"><span>분류 이름</span><input id="rc_label" maxlength="10" value="' + esc(c.label) + '" placeholder="예) 안전자료"></label>' +
+    '<div class="sect"><div class="field-lb">아이콘</div><div class="rc-icons">' +
+    RES_ICONS.map(function (ic) {
+      return '<button type="button" class="rc-ic' + (ic === (c.ic || '📁') ? ' on' : '') + '" data-act="resCatIcon" data-ic="' + ic + '" aria-label="아이콘 ' + ic + '">' + ic + '</button>';
+    }).join('') + '</div></div>' +
+    (isNew ? '' : '<div class="hint">분류 이름만 바뀌고 자료 연결은 그대로 유지됩니다.</div>') +
+    (isNew || resCatList().length <= 1 ? '' : '<button class="btn btn-line sm block" style="margin-top:12px;color:#B42318;border-color:#FDA29B" data-act="resCatDel">이 분류 삭제</button>');
+  openSheet(isNew ? '📚 분류 추가' : '📚 분류 이름 변경', body,
+    '<button class="btn btn-ghost" data-act="closeSheet">취소</button>' +
+    '<button class="btn btn-primary" data-act="resCatSave">저장</button>');
+  var el = document.getElementById('rc_label');
+  if (el) { try { el.focus(); } catch (e) { /* noop */ } }
+}
+
 function openResourceNew() {
   if (!canManageResources()) { toast('관리자·팀장만 자료를 올릴 수 있습니다.'); return; }
-  var cur = (state.ui.resCat && state.ui.resCat !== 'all') ? state.ui.resCat : 'drawing';
+  var cur = (state.ui.resCat && state.ui.resCat !== 'all') ? state.ui.resCat : (resCatList()[0] || {}).key || 'drawing';
   var body = '<div class="muted" style="margin:-4px 0 10px">도면 · 기타정보 · 안내를 올리면 기술인 <b>자료</b> 탭에 바로 보입니다.</div>' +
     '<label class="field"><span>제목</span><input id="rs_title" maxlength="80" placeholder="예) P5 4F 배관 도면 (Rev.3)"></label>' +
     '<label class="field"><span>분류</span><select id="rs_cat">' +
-    RES_CATS.map(function (c) {
-      return '<option value="' + c.key + '"' + (c.key === cur ? ' selected' : '') + '>' + c.ic + ' ' + c.label + '</option>';
+    resCatList().map(function (c) {
+      return '<option value="' + esc(c.key) + '"' + (c.key === cur ? ' selected' : '') + '>' + esc(c.ic) + ' ' + esc(c.label) + '</option>';
     }).join('') + '</select></label>' +
     '<label class="field"><span>설명 · 메모</span><textarea id="rs_desc" rows="3" placeholder="예) A-B 49-50 구간 · 3층 전체 배관"></textarea></label>' +
     '<label class="upload-box res-pick"><input type="file" id="rs_file" class="res-in" accept="application/pdf,image/*,.pdf,.png,.jpg,.jpeg,.heic,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.dwg" hidden>' +
@@ -2740,6 +2846,17 @@ var ACTIONS = {
     render();
   },
   reportDetail: function (el) { openReportDetail(el.getAttribute('data-id')); },
+  teamReport: function (el) {
+    openTeamReportSheet(el.getAttribute('data-team'), el.getAttribute('data-date'));
+  },
+  repCopy: function (el) {
+    var r = state.reports.filter(function (x) { return x.id === el.getAttribute('data-id'); })[0];
+    if (!r) { toast('작업일보를 찾지 못했어요.'); return; }
+    var text = composeTeamReportText(r, teamById(r.teamId));
+    copyText(text, function (ok) {
+      toast(ok ? '작업일보를 복사했어요 · 카톡에 붙여넣기 하세요' : '복사가 막혔어요 · 아래 내용을 길게 눌러 복사해 주세요');
+    });
+  },
   digestAll: function (el) {
     var date = el.getAttribute('data-date') || todayKey();
     var text = composeDailyDigest(date);
@@ -3057,6 +3174,94 @@ var ACTIONS = {
   resCat: function (el) {
     state.ui.resCat = el.getAttribute('data-cat') || 'all';
     render();
+  },
+  resCatAdd: function () { openResCatEdit(''); },
+  resCatIcon: function (el) {
+    var ic = el.getAttribute('data-ic') || '📁';
+    state.ui.resCatIcon = ic;
+    Array.prototype.forEach.call(document.querySelectorAll('.rc-ic'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-ic') === ic);
+    });
+  },
+  resCatSave: function () {
+    if (!canManageResources()) { toast('관리자·팀장만 분류를 바꿀 수 있습니다.'); return; }
+    var key = resCatEditKey || '';
+    var label = (($('#rc_label') ? $('#rc_label').value : '') || '').replace(/\s+/g, ' ').trim();
+    var ic = state.ui.resCatIcon || '📁';
+    if (!label) { toast('분류 이름을 적어 주세요.'); return; }
+    if (label.length > 10) { toast('분류 이름은 10자까지 가능합니다.'); return; }
+    var list = resCatList();
+    var dup = list.filter(function (c) { return c.key !== key && c.label === label; })[0];
+    if (dup) { toast('같은 이름의 분류가 이미 있어요 · <b>' + esc(label) + '</b>'); return; }
+    if (!key) {
+      var maxNo = 0;
+      list.forEach(function (c) { if ((c.sortOrder || 0) > maxNo) { maxNo = c.sortOrder || 0; } });
+      var it = { id: uuid(), key: 'c' + Date.now().toString(36), label: label, ic: ic, sortOrder: maxNo + 1 };
+      state.resCats = list.concat([it]);
+      state.ui.resCat = it.key;
+      apiWrite({
+        m: 'POST', path: '/rest/v1/resource_categories', prefer: 'return=representation', label: '자료실 분류 추가',
+        body: { id: it.id, key: it.key, label: it.label, icon: it.ic, sort_order: it.sortOrder }
+      });
+      closeSheet();
+      render();
+      toast('📚 <b>' + esc(label) + '</b> 분류를 만들었어요 · 기술인 화면에도 바로 보입니다');
+      return;
+    }
+    var c = list.filter(function (x) { return x.key === key; })[0];
+    if (!c) { closeSheet(); return; }
+    var oldLabel = c.label;
+    c.label = label; c.ic = ic;
+    apiWrite({
+      m: 'PATCH', path: '/rest/v1/resource_categories?key=' + sbEq(key), prefer: 'return=minimal',
+      label: '자료실 분류 이름 변경', body: { label: label, icon: ic }
+    });
+    closeSheet();
+    render();
+    toast('<b>' + esc(oldLabel) + '</b> → <b>' + esc(label) + '</b> 로 바꿨어요 · 기술인 화면에도 바로 반영됩니다');
+  },
+  resCatDel: function () {
+    if (!canManageResources()) { toast('관리자·팀장만 분류를 삭제할 수 있습니다.'); return; }
+    var key = resCatEditKey || '';
+    var list = resCatList();
+    if (list.length <= 1) { toast('분류는 최소 1개는 남겨야 합니다.'); return; }
+    var c = list.filter(function (x) { return x.key === key; })[0];
+    if (!c) { return; }
+    var used = state.resources.filter(function (r) { return r.category === key; });
+    var others = list.filter(function (x) { return x.key !== key; });
+    var body = '<b>' + esc(c.label) + '</b> 분류를 지웁니다.' +
+      (used.length
+        ? '<br>이 분류에 자료 <b>' + used.length + '건</b>이 있습니다. 지우기 전에 옮길 분류를 골라 주세요.' +
+        '<label class="field" style="margin-top:10px"><span>자료를 옮길 분류</span><select id="rc_move">' +
+        others.map(function (x) { return '<option value="' + esc(x.key) + '">' + esc(x.ic) + ' ' + esc(x.label) + '</option>'; }).join('') +
+        '</select></label>'
+        : '<br>이 분류에는 자료가 없습니다. 지우면 분류 칩에서 사라집니다.');
+    confirmSheet('분류를 삭제할까요?', body,
+      '삭제', 'resCatDelDo', 'data-key="' + esc(key) + '" data-label="' + esc(c.label) + '"', true);
+  },
+  resCatDelDo: function (el) {
+    if (!canManageResources()) { return; }
+    var key = el.getAttribute('data-key');
+    var label = el.getAttribute('data-label') || key;
+    var used = state.resources.filter(function (r) { return r.category === key; });
+    var move = ($('#rc_move') ? $('#rc_move').value : '');
+    if (used.length) {
+      if (!move) { toast('자료를 옮길 분류를 골라 주세요.'); return; }
+      used.forEach(function (r) { r.category = move; });
+      apiWrite({
+        m: 'PATCH', path: '/rest/v1/site_resources?category=' + sbEq(key), prefer: 'return=minimal',
+        label: '자료 분류 옮기기', body: { category: move }
+      });
+    }
+    state.resCats = resCatList().filter(function (x) { return x.key !== key; });
+    if (state.ui.resCat === key) { state.ui.resCat = 'all'; }
+    apiWrite({
+      m: 'DELETE', path: '/rest/v1/resource_categories?key=' + sbEq(key), prefer: 'return=minimal',
+      label: '자료실 분류 삭제'
+    });
+    closeSheet();
+    render();
+    toast('<b>' + esc(label) + '</b> 분류를 삭제했어요' + (used.length ? ' · 자료 ' + used.length + '건은 옮겨 두었습니다' : ''));
   },
   resOpen: function (el) { openResource(el.getAttribute('data-id')); },
   resNew: function () { openResourceNew(); },
@@ -3866,17 +4071,42 @@ var ACTIONS = {
     render();
     toast('재지급으로 잠금을 풀었어요 · 다시 <b>서명 체크</b>하면 오늘 날짜로 기록됩니다');
   },
-  /* ② 방진마스크 · ③ 귀마개 — 줄을 누르면 바로 서명/해제 */
-  ppeTick: function (el) {
+  /* 날짜 이동 (◀ 전날 · 다음날 ▶ · 오늘) — 날짜를 바꾸면 그 날짜 서명 현황을 본다 */
+  ppeDay: function (el) {
+    var d = parseInt(el.getAttribute('data-d'), 10) || 0;
+    var cur = ppeDateKey();
+    state.ui.ppeDate = d === 0 ? todayKey() : addDays(cur, d);
+    if (state.ui.ppeDate > todayKey()) { state.ui.ppeDate = todayKey(); }
+    render();
+  },
+  /* 반기(1~15일 / 16~말일) 이동 — 그 기간 첫날로 */
+  ppePeriod: function (el) {
+    var n = parseInt(el.getAttribute('data-d'), 10) || 0;
+    var k = ppePeriodMove(ppeDateKey(), n);
+    state.ui.ppeDate = k > todayKey() ? todayKey() : k;
+    render();
+  },
+  /* ② 방진마스크 · ③ 귀마개 — 이름 칩을 누르면 바로 서명/해제 (선택한 날짜 기준) */
+  ppeChip: function (el) {
     if (!liftEditOk()) { return; }
     var id = el.getAttribute('data-id');
     var item = el.getAttribute('data-item');
     var p = personById(id);
     if (!p || !item) { return; }
-    var d = todayKey();
-    var tg = ppeRoster(d);
-    var allowed = tg.list.filter(function (x) { return x.p.id === id; })[0];
-    if (!allowed) { toast('휴무·결근 인원은 서명 체크할 수 없습니다.'); return; }
+    var d = ppeDateKey();
+    var st = ppeDayState(p, d);
+    if (st === 'leave') {
+      toast('<b>' + esc(p.name) + '</b> 님은 ' + shortDate(d) + ' <b>휴무</b>입니다 · 서명 대상이 아니에요');
+      return;
+    }
+    if (st === 'edu') {
+      toast('<b>' + esc(p.name) + '</b> 님은 ' + shortDate(d) + ' <b>교육중</b>입니다 · 서명 대상이 아니에요');
+      return;
+    }
+    if (st === 'off') {
+      toast('<b>' + esc(p.name) + '</b> 님은 ' + shortDate(d) + ' <b>출근 기록이 없습니다</b><br>출근을 찍은 뒤에 서명할 수 있어요');
+      return;
+    }
     var cur = ppeSigOn(id, item, d);
     var on = !(cur && cur.signed);
     var at = on ? new Date().toISOString() : '';
@@ -3889,10 +4119,10 @@ var ACTIONS = {
       body: { sign_date: d, worker_id: id, item_key: item, signed: on, signed_at: on ? at : null, signed_by: by || null }
     });
     render();
-    var dn = ppeDailyDone(ppeRoster(d), item, d);
-    toast((on ? '☑ <b>' + esc(p.name) + '</b> ' + esc(ppeItemLabel(item)) + ' 서명 완료'
-      : '<b>' + esc(p.name) + '</b> ' + esc(ppeItemLabel(item)) + ' 서명을 취소했어요') +
-      '<br>서명 완료 ' + dn + '명 / 미서명 ' + (tg.list.length - dn) + '명');
+    var c = ppeDayCounts(item, d);
+    toast((on ? '☑ <b>' + esc(p.name) + '</b> ' + esc(ppeItemLabel(item)) + ' ' + shortDate(d) + ' 서명 완료'
+      : '<b>' + esc(p.name) + '</b> ' + esc(ppeItemLabel(item)) + ' ' + shortDate(d) + ' 서명을 취소했어요') +
+      '<br>' + shortDate(d) + ' 서명 ' + c.done + '명 / 미서명 ' + c.left + '명');
   }
 };
 
@@ -3947,7 +4177,7 @@ function orderLineHTML(n, line) {
   line = line || {};
   return '<div class="of-line">' +
     '<label class="field of-spec"><span>규격</span><input data-f="spec" value="' + esc(line.spec || '') + '" placeholder="예) 100A"></label>' +
-    '<label class="field of-qty"><span>수량</span><input data-f="qty" value="' + esc(line.qty || '') + '" placeholder="예) 3개"></label>' +
+    '<label class="field of-qty"><span>수량 (EA)</span><input data-f="qty" inputmode="numeric" value="' + esc(eaStrip(line.qty || '')) + '" placeholder="예) 3"></label>' +
     '<button type="button" class="of-line-del" data-act="orderLineDel" aria-label="이 규격 줄 빼기">✕</button>' +
     '</div>';
 }
@@ -3971,7 +4201,7 @@ function readOrderBlock(b) {
     var sp = (ln.querySelector('[data-f="spec"]').value || '').trim();
     var qt = (ln.querySelector('[data-f="qty"]').value || '').trim();
     if (!sp && !qt) { return; }
-    out.lines.push({ spec: sp, qty: qt });
+    out.lines.push({ spec: sp, qty: eaStrip(qt) });
   });
   return out;
 }
@@ -3997,10 +4227,10 @@ function orderSpecLines(o) {
       var t = part.trim();
       var k = t.indexOf(' × ');
       if (k < 0) { return { spec: t, qty: '' }; }
-      return { spec: t.slice(0, k).trim(), qty: t.slice(k + 3).trim() };
+      return { spec: t.slice(0, k).trim(), qty: eaStrip(t.slice(k + 3).trim()) };
     });
   }
-  return [{ spec: sp, qty: (o && o.qty) || '' }];
+  return [{ spec: sp, qty: eaStrip((o && o.qty) || '') }];
 }
 /* 품목 번호 · 규격 줄 빼기 버튼 · ＋ 품목 추가 문구를 줄 수에 맞춘다 */
 function orderRowsSync() {
@@ -4253,7 +4483,7 @@ var ppeLpTimer = null, ppeLpFiredAt = 0, ppeLpStartX = 0, ppeLpStartY = 0;
 function ppeLpBegin(e) {
   var el = e.target && e.target.closest ? e.target.closest('.ppe2-team[data-ppe-lp]') : null;
   if (!el) { return; }
-  if (state.ui.ppeTeamOrder) { return; }
+  if (state.ui.ppeTeamOrder || liftRo()) { return; /* 기술인 보기 전용에서는 순서 바꾸기 금지 */ }
   ppeLpClear();
   ppeLpStartX = e.clientX || 0; ppeLpStartY = e.clientY || 0;
   ppeLpTimer = setTimeout(function () {
@@ -4274,11 +4504,40 @@ function ppeLpClear() {
   if (ppeLpTimer) { clearTimeout(ppeLpTimer); ppeLpTimer = null; }
 }
 
+/* 자료실 분류 칩 꾹 누르기 (0.48초) → 이름 · 아이콘 변경 (v41) */
+var resLpTimer = null, resLpFiredAt = 0, resLpX = 0, resLpY = 0;
+function resLpBegin(e) {
+  var el = e.target && e.target.closest ? e.target.closest('.res-chip[data-res-lp]') : null;
+  if (!el) { return; }
+  resLpClear();
+  resLpX = e.clientX || 0; resLpY = e.clientY || 0;
+  var key = el.getAttribute('data-cat');
+  resLpTimer = setTimeout(function () {
+    resLpTimer = null;
+    resLpFiredAt = Date.now();
+    if (navigator.vibrate) { try { navigator.vibrate(18); } catch (err) { /* noop */ } }
+    openResCatEdit(key);
+  }, 480);
+}
+function resLpMove(e) {
+  if (!resLpTimer) { return; }
+  var dx = Math.abs((e.clientX || 0) - resLpX), dy = Math.abs((e.clientY || 0) - resLpY);
+  if (dx > 10 || dy > 10) { resLpClear(); }
+}
+function resLpClear() {
+  if (resLpTimer) { clearTimeout(resLpTimer); resLpTimer = null; }
+}
+
 function onClick(e) {
   /* 보호구 팀 버튼을 길게 누른 직후의 클릭은 팀 선택으로 번지지 않게 한다 (v33) */
   if (ppeLpFiredAt && Date.now() - ppeLpFiredAt < 800) {
     var lpEl = e.target.closest ? e.target.closest('.ppe2-teams') : null;
     if (lpEl) { e.preventDefault(); return; }
+  }
+  /* 자료실 분류 칩을 꾹 누른 직후의 클릭은 분류 선택으로 번지지 않게 한다 (v41) */
+  if (resLpFiredAt && Date.now() - resLpFiredAt < 800) {
+    var rcEl = e.target.closest ? e.target.closest('.res-chips') : null;
+    if (rcEl) { e.preventDefault(); return; }
   }
   /* 인원 선택 체크박스는 상세 열기(data-act)로 번지지 않게 먼저 처리 */
   var tgt = e.target;
@@ -4351,6 +4610,13 @@ function onInput(e) {
 
 function onChange(e) {
   var el = e.target;
+  /* 보호구 서명지 날짜 선택 (v41) — 달력에서 고른 날짜로 바로 이동 */
+  if (el.id === 'ppe_date') {
+    var pk = /^\d{4}-\d{2}-\d{2}$/.test(String(el.value || '')) ? el.value : todayKey();
+    state.ui.ppeDate = pk > todayKey() ? todayKey() : pk;
+    render();
+    return;
+  }
   if (el.id === 'li_privacy') {
     state.ui.privacyChecked = !!el.checked;
   }
@@ -4451,22 +4717,29 @@ async function boot() {
   document.addEventListener('change', onChange);
   document.addEventListener('keydown', onKey);
   /* 보호구 팀 필터 꾹 누르기 (v33) */
-  document.addEventListener('pointerdown', ppeLpBegin, true);
-  document.addEventListener('pointermove', ppeLpMove, true);
-  document.addEventListener('pointerup', ppeLpClear, true);
-  document.addEventListener('pointercancel', ppeLpClear, true);
+  document.addEventListener('pointerdown', function (e) {
+    if (!e.target || !e.target.closest) { return; }
+    if (e.target.closest('.res-chip[data-res-lp]')) { resLpBegin(e); return; }
+    ppeLpBegin(e);
+  }, true);
+  document.addEventListener('pointermove', function (e) { ppeLpMove(e); resLpMove(e); }, true);
+  document.addEventListener('pointerup', function () { ppeLpClear(); resLpClear(); }, true);
+  document.addEventListener('pointercancel', function () { ppeLpClear(); resLpClear(); }, true);
   document.addEventListener('touchstart', function (e) {
     var t = e.touches && e.touches[0];
-    if (t) { ppeLpBegin({ target: e.target, clientX: t.clientX, clientY: t.clientY }); }
+    if (!t) { return; }
+    var ev = { target: e.target, clientX: t.clientX, clientY: t.clientY };
+    if (e.target && e.target.closest && e.target.closest('.res-chip[data-res-lp]')) { resLpBegin(ev); return; }
+    ppeLpBegin(ev);
   }, true);
   document.addEventListener('touchmove', function (e) {
     var t = e.touches && e.touches[0];
-    if (t) { ppeLpMove({ clientX: t.clientX, clientY: t.clientY }); }
+    if (t) { ppeLpMove({ clientX: t.clientX, clientY: t.clientY }); resLpMove({ clientX: t.clientX, clientY: t.clientY }); }
   }, true);
-  document.addEventListener('touchend', ppeLpClear, true);
-  document.addEventListener('touchcancel', ppeLpClear, true);
+  document.addEventListener('touchend', function () { ppeLpClear(); resLpClear(); }, true);
+  document.addEventListener('touchcancel', function () { ppeLpClear(); resLpClear(); }, true);
   document.addEventListener('contextmenu', function (e) {
-    if (e.target && e.target.closest && e.target.closest('.ppe2-team[data-ppe-lp]')) { e.preventDefault(); }
+    if (e.target && e.target.closest && (e.target.closest('.ppe2-team[data-ppe-lp]') || e.target.closest('.res-chip[data-res-lp]'))) { e.preventDefault(); }
   }, true);
   setInterval(function () {
     var el = document.getElementById('liveClock');

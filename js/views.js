@@ -2,13 +2,15 @@
    화면 렌더링
    ========================================================= */
 var ADMIN_TABS = [['dash', '전체 현황', '📊'], ['teams', '팀·조', '🧩'], ['reports', '작업일보함', '📥'], ['docs', '현장자료', '📁'], ['resources', '자료실', '📚']];
+/* 팀장 화면 — 현장자료(위험성평가·시방서)는 관리자만 올리므로 탭을 빼서 단순하게 (v41) */
+var MANAGER_TABS = [['dash', '전체 현황', '📊'], ['teams', '팀·조', '🧩'], ['reports', '작업일보함', '📥'], ['resources', '자료실', '📚']];
 /* 양중 모드 — PC 에서는 상단 탭, 모바일에서는 하단 탭 4개 */
 var LIFTING_TABS = [['all', '전체보기', '🏗️'], ['forklift', '지게차일정', '🚜'], ['orders', '자재주문내역', '📦'], ['tools', '공도구리스트', '🧰']];
 var TABS = {
-  worker: [['home', '근태', '🕒'], ['contacts', '연락처', '📒'], ['report', '작업일보', '📝'], ['resources', '자료', '📚']],
+  worker: [['home', '근태', '🕒'], ['contacts', '연락처', '📒'], ['lifting', '양중', '🏗️'], ['resources', '자료', '📚'], ['report', '작업일보', '📝']],
   lifting: LIFTING_TABS,
   admin: ADMIN_TABS,
-  manager: ADMIN_TABS
+  manager: MANAGER_TABS
 };
 /* 화면 역할별로 기억하는 탭 키 */
 function tabKeyOf(role) {
@@ -1073,6 +1075,7 @@ function workerView() {
   if (state.ui.workerTab === 'contacts') { return contactsView(p); }
   if (state.ui.workerTab === 'report') { return teamReport(p); }
   if (state.ui.workerTab === 'resources') { return resourcesView(); }
+  if (state.ui.workerTab === 'lifting') { return liftingView(); }
   return workerHome(p);
 }
 
@@ -1405,13 +1408,21 @@ function teamReport(p) {
    · 상단 검색(자료명 · 내용) + 분류 칩(전체 · 도면 · 기타정보 · 안내)
    · 저장: Supabase site_resources 테이블 + site-resources 버킷
    ========================================================= */
+/* 분류는 DB resource_categories 가 기준 (v41). 못 읽었을 때만 기본 3종을 쓴다. */
 var RES_CATS = [
   { key: 'drawing', label: '도면', ic: '📐' },
   { key: 'info', label: '기타정보', ic: '📄' },
   { key: 'guide', label: '안내', ic: '📌' }
 ];
+function resCatList() {
+  return (state.resCats && state.resCats.length) ? state.resCats : RES_CATS;
+}
 function resCat(key) {
-  return RES_CATS.filter(function (c) { return c.key === key; })[0] || RES_CATS[1];
+  var l = resCatList();
+  return l.filter(function (c) { return c.key === key; })[0] || l[0] || { key: key, label: key, ic: '📁' };
+}
+function resCatNames() {
+  return resCatList().map(function (c) { return c.label; }).join(' · ');
 }
 function resFileKind(f) {
   var t = String((f && f.fileType) || '');
@@ -1459,29 +1470,35 @@ function resourcesView() {
   });
   var list = cat === 'all' ? all : all.filter(function (r) { return r.category === cat; });
   var counts = { all: all.length };
-  RES_CATS.forEach(function (c) { counts[c.key] = all.filter(function (r) { return r.category === c.key; }).length; });
+  var cats = resCatList();
+  cats.forEach(function (c) { counts[c.key] = all.filter(function (r) { return r.category === c.key; }).length; });
+  /* 분류 칩 — 관리자·팀장은 꾹 누르면 이름 · 아이콘 변경 (v41) */
   var chips = '<div class="res-chips">' +
     '<button class="res-chip' + (cat === 'all' ? ' on' : '') + '" data-act="resCat" data-cat="all">전체 <b>' + counts.all + '</b></button>' +
-    RES_CATS.map(function (c) {
-      return '<button class="res-chip' + (cat === c.key ? ' on' : '') + '" data-act="resCat" data-cat="' + c.key + '">' +
-        c.ic + ' ' + c.label + ' <b>' + counts[c.key] + '</b></button>';
-    }).join('') + '</div>';
+    cats.map(function (c) {
+      return '<button class="res-chip' + (cat === c.key ? ' on' : '') + '" data-act="resCat" data-cat="' + esc(c.key) + '"' +
+        (canEdit ? ' data-res-lp="1" title="꾹 누르면 이름 · 아이콘 바꾸기"' : '') + '>' +
+        esc(c.ic) + ' ' + esc(c.label) + ' <b>' + (counts[c.key] || 0) + '</b></button>';
+    }).join('') +
+    (canEdit ? '<button class="res-chip res-chip-add" data-act="resCatAdd" aria-label="분류 추가">＋</button>' : '') +
+    '</div>';
+  var catHint = canEdit ? '<div class="res-lp-hint">분류 칩을 <b>꾹 누르면</b> 이름 · 아이콘을 바꿀 수 있어요 · <b>＋</b> 로 분류 추가</div>' : '';
   var rows = list.map(function (r) { return resRowHTML(r, canEdit); }).join('');
   var emptyMsg = all.length
     ? '이 분류에 올린 자료가 없습니다.'
-    : (canEdit ? '아직 올린 자료가 없습니다.<br>아래 <b>＋ 자료 올리기</b>로 도면이나 안내를 올려 주세요.' : '관리자가 아직 자료를 올리지 않았습니다.');
+    : (canEdit ? '아직 올린 자료가 없습니다.<br>아래 <b>＋ 자료 올리기</b>로 자료를 올려 주세요.' : '관리자가 아직 자료를 올리지 않았습니다.');
   return '<div class="card">' +
     '<div class="card-head"><div><div class="sec-t">📚 자료실</div>' +
-    '<div class="muted">도면 · 기타정보 · 안내를 바로 보고 찾을 수 있어요</div></div>' +
+    '<div class="muted">' + esc(resCatNames()) + '를 바로 보고 찾을 수 있어요</div></div>' +
     '<span class="muted" data-count="resources">' + all.length + '건</span></div>' +
     nameSearchHTML('resources', '자료명 · 내용 검색...') +
-    chips +
+    chips + catHint +
     (canEdit ? '<button class="btn btn-line sm block res-add" data-act="resNew">＋ 자료 올리기</button>' : '') +
     '<div class="res-list" data-list="resources">' +
     (rows || '<div class="empty res-empty"><span class="e-ic">📚</span>' + emptyMsg + '</div>') +
     '<div class="empty q-empty">검색 결과가 없습니다.</div>' +
     '</div>' +
-    '<div class="hint">제목 · 설명 · 파일명으로 바로 검색되고, <b>도면 · 기타정보 · 안내</b>로 나눠 볼 수 있어요.</div>' +
+    '<div class="hint">제목 · 설명 · 파일명으로 바로 검색되고, <b>' + esc(resCatNames()) + '</b> 로 나눠 볼 수 있어요.</div>' +
     '</div>' +
     '<div class="foot-note">자료는 관리자 · 팀장이 올리고, 기술인은 언제든 볼 수 있습니다</div>';
 }
@@ -2564,7 +2581,11 @@ function adminTeams() {
     return '<div class="card team-card" data-teamcard="1" data-teamid="' + t.id + '">' +
       '<div class="card-head" style="margin-bottom:6px">' +
       '<div class="row gap8">' + teamCountBadge(mem.length) +
-      '<div><div class="team-name">' + esc(t.name) + '</div>' +
+      '<div><div class="team-name-row">' +
+      (canManage()
+        ? '<button class="team-name tn-edit" data-act="renameTeam" data-team="' + t.id + '" aria-label="' + esc(t.name) + ' 조 이름 바꾸기">' + esc(t.name) + '<span class="tn-pen" aria-hidden="true">✎</span></button>'
+        : '<div class="team-name">' + esc(t.name) + '</div>') +
+      '</div>' +
       '<div class="team-sub" data-teamsub="1">' + sub + '</div></div></div>' +
       '<span class="badge ' + (rep ? 'b-ok' : 'b-warn') + '">' + (rep ? '일보 제출' : '일보 미제출') + '</span>' +
       '</div>' +
@@ -2574,7 +2595,6 @@ function adminTeams() {
       '<div class="btn-row team-acts">' +
       '<button class="btn btn-line sm" data-act="changeLeader" data-team="' + t.id + '">반장 변경</button>' +
       '<button class="btn btn-line sm" data-act="addMembers" data-team="' + t.id + '">조원 이동/추가</button>' +
-      '<button class="btn btn-line sm" data-act="renameTeam" data-team="' + t.id + '">조 이름 변경</button>' +
       (isAdminView() ? '<button class="btn btn-line sm btn-del-team" data-act="askDeleteTeam" data-team="' + t.id + '">조 삭제</button>' : '') +
       '</div>' +
       '</div>';
@@ -2591,7 +2611,7 @@ function adminTeams() {
   return head +
     '<div data-list="teams">' + cards + unCard +
     '<div class="empty q-empty hide">검색 결과가 없습니다.</div></div>' +
-    '<div class="foot-note">조 이동은 조원 이름을 눌러서 바꿀 수 있어요 · [🏷 자격]으로 자격 보유자를 한눈에 볼 수 있습니다</div>';
+    '<div class="foot-note">' + (canManage() ? '조 이름을 누르면 바로 이름을 바꿀 수 있어요 · ' : '') + '조 이동은 조원 이름을 눌러서 바꿀 수 있어요 · [🏷 자격]으로 자격 보유자를 한눈에 볼 수 있습니다</div>';
 }
 
 /* ---------------- 작업일보함 ---------------- */
@@ -2621,7 +2641,8 @@ function adminReports() {
     if (rep) {
       var shortContent = String(rep.content).split('\n').slice(0, 3).join('\n');
       return '<div class="card rep-card">' +
-        '<div class="card-head" style="margin-bottom:4px"><div class="rep-team">' + esc(t.name) + '</div>' +
+        '<div class="card-head" style="margin-bottom:4px">' +
+        '<button class="rep-team rts-open" data-act="teamReport" data-team="' + t.id + '" data-date="' + date + '" aria-label="' + esc(t.name) + ' 작업일보 보기">' + esc(t.name) + '<span class="rts-ic" aria-hidden="true">↗</span></button>' +
         '<span class="badge b-ok">제출완료 ' + rep.submittedAt + '</span></div>' +
         '<div class="rep-meta">📍 ' + esc(rep.location) + ' · 🕗 ' + esc(rep.timeFrom) + '~' + esc(rep.timeTo) + ' · 👥 ' + (rep.memberNames || []).length + '명 · 반장 ' + (leader ? esc(leader.name) : '-') + '</div>' +
         '<div class="rep-author">✍️ 작성자 <b>' + esc(authorLabel(rep)) + '</b> · 제출 ' + esc(rep.submittedAt || '-') + '</div>' +
@@ -2630,14 +2651,15 @@ function adminReports() {
         '</div>';
     }
     return '<div class="card rep-card missing">' +
-      '<div class="card-head" style="margin-bottom:4px"><div class="rep-team">' + esc(t.name) + '</div>' +
+      '<div class="card-head" style="margin-bottom:4px">' +
+      '<button class="rep-team rts-open" data-act="teamReport" data-team="' + t.id + '" data-date="' + date + '" aria-label="' + esc(t.name) + ' 작업일보 보기">' + esc(t.name) + '<span class="rts-ic" aria-hidden="true">↗</span></button>' +
       '<span class="badge b-bad">미제출</span></div>' +
       '<div class="rep-meta">반장 ' + (leader ? esc(leader.name) : '미지정') + ' · 조원 ' + mem.length + '명 · 마감 18:00</div>' +
       '</div>';
   }).join('');
 
   return nav + (teams.length ? '<div class="rep-grid">' + cards + '</div>' : '<div class="card"><div class="empty"><span class="e-ic">🧩</span>아직 만든 조가 없습니다.<br>팀·조 탭에서 조를 만들고 인원을 배정해 주세요.</div></div>') +
-    '<div class="foot-note">작업일보는 기술인이 제출하면 이 화면에 바로 나타납니다</div>';
+    '<div class="foot-note">조 이름을 누르면 그 조 작업일보를 창으로 볼 수 있어요 · 작업일보는 기술인이 제출하면 이 화면에 바로 나타납니다</div>';
 }
 
 /* ---------------- 일보 전체 취합 ---------------- */
@@ -3025,18 +3047,26 @@ function openPerson(id) {
    · [양중] 역할 — 반입일정 · 지게차일정 · 자재주문내역 · 공도구리스트 · 보호구 서명지
    · 이 화면에는 단가·평균단가·일당 등 어떤 금액도 그리지 않는다.
    ========================================================= */
+/* 기술인 화면의 [양중] 탭은 보기 전용 — 쓰기 버튼은 그리지도 않고, 동작도 막는다 (v41) */
+function liftRo() { return state.role !== 'lifting'; }
+
 function liftingView() {
   var p = me();
   if (!p) { return ''; }
+  var ro = liftRo();
   var tab = state.ui.liftingTab || 'all';
   var body = tab === 'forklift' ? liftForkliftView() :
     tab === 'orders' ? liftOrdersView() :
       tab === 'tools' ? liftToolsView() : liftAllView();
-  return '<div class="hello lift-hello">' +
-    '<span class="av lg">' + esc(p.name.slice(0, 1)) + '</span>' +
+  var head = ro
+    ? '<div class="hello lift-hello"><span class="av lg">' + esc(p.name.slice(0, 1)) + '</span>' +
+    '<div><div class="h-name">' + esc(p.name) + ' 님 · 양중 <span class="tag tag-ro">보기 전용</span></div>' +
+    '<div class="muted">' + longDate(todayKey()) + ' · 반입 · 지게차 · 자재 · 공도구 · 보호구 서명 <b>보기만</b></div></div></div>'
+    : '<div class="hello lift-hello"><span class="av lg">' + esc(p.name.slice(0, 1)) + '</span>' +
     '<div><div class="h-name">' + esc(p.name) + ' 님 · 양중 <span class="tag tag-lift">양중</span></div>' +
-    '<div class="muted">' + longDate(todayKey()) + ' · 반입 · 지게차 · 자재 · 공도구 · 보호구 서명</div></div></div>' +
-    body;
+    '<div class="muted">' + longDate(todayKey()) + ' · 반입 · 지게차 · 자재 · 공도구 · 보호구 서명</div></div></div>';
+  return head + body +
+    (ro ? '<div class="lift-ro-note">기술인 화면 · 양중 자료는 <b>보기만</b> 됩니다. 추가 · 수정 · 서명은 양중 담당자 화면에서 합니다.</div>' : '');
 }
 
 function liftDateNav(act, key) {
@@ -3057,8 +3087,7 @@ function liftAllView() {
   var fk = liftListOf('forklift', d);
   var wait = state.materialOrders.filter(function (o) { return !o.received; }).length;
   var tg = ppeRoster(d);
-  var done = 0;
-  tg.list.forEach(function (x) { if (x.sig && x.sig.signed) { done++; } });
+  var done = ppeDailyDone(tg, PPE_MASK_KEY, d);
   var left = tg.list.length - done;
 
   var sum = '<div class="card lift-sum-card"><div class="lift-sum">' +
@@ -3070,16 +3099,16 @@ function liftAllView() {
 
   var delivery = '<div class="card">' +
     '<div class="card-head"><div><div class="sec-t">🏗️ 반입일정</div>' +
-    '<div class="muted">양중 · 자재 반입 일정 — 기술인 화면에는 보이지 않습니다</div></div>' +
-    '<button class="lift-add" data-act="liftNew" data-kind="delivery">＋ 등록</button></div>' +
+    '<div class="muted">양중 · 자재 반입 일정' + (liftRo() ? ' (보기)' : '') + '</div></div>' +
+    (liftRo() ? '' : '<button class="lift-add" data-act="liftNew" data-kind="delivery">＋ 등록</button>') + '</div>' +
     liftDateNav('liftDay', 'liftDate') +
     '<div class="lift-list">' +
     (dl.length ? dl.map(function (s) { return liftRowHTML(s, 'delivery'); }).join('') :
-      '<div class="empty"><span class="e-ic">🏗️</span>이 날짜에 반입일정이 없습니다.<br><b>＋ 등록</b>으로 반입 품목 · 시간을 넣어 주세요.</div>') +
+      '<div class="empty"><span class="e-ic">🏗️</span>이 날짜에 반입일정이 없습니다.' + (liftRo() ? '' : '<br><b>＋ 등록</b>으로 반입 품목 · 시간을 넣어 주세요.') + '</div>') +
     '</div></div>';
 
   return sum + '<div class="lift-cols">' + delivery + ppeCardHTML(tg) + '</div>' +
-    '<div class="foot-note">양중 화면 · 20초마다 자동 새로고침 · 저장은 Supabase 에 바로 반영됩니다</div>';
+    '<div class="foot-note">' + (liftRo() ? '기술인 화면 · 보기 전용 · 20초마다 자동 새로고침' : '양중 화면 · 20초마다 자동 새로고침 · 저장은 Supabase 에 바로 반영됩니다') + '</div>';
 }
 
 function liftRowHTML(s, kind) {
@@ -3087,18 +3116,19 @@ function liftRowHTML(s, kind) {
   var sub = [];
   if (s.location) { sub.push('📍 ' + esc(s.location)); }
   if (s.memo) { sub.push(esc(s.memo)); }
-  return '<div class="lift-row' + (s.done ? ' done' : '') + '">' +
-    '<div class="lr-time">' + esc(s.time || '종일') + '</div>' +
-    '<div class="lr-main">' +
-    '<div class="lr-title">' + esc(s.title) + (s.done ? ' <span class="badge b-out">완료</span>' : '') + '</div>' +
-    '<div class="lr-sub">' + (sub.length ? sub.join(' · ') : '—') + '</div>' +
-    '</div>' +
+  var acts = liftRo() ? (s.done ? '<span class="badge b-out">완료</span>' : '') :
     '<div class="lr-acts">' +
     '<button class="lift-chk' + (s.done ? ' on' : '') + '" data-act="liftDone" data-id="' + s.id + '" aria-label="완료 체크">' +
     (s.done ? '✅ 완료' : '완료') + '</button>' +
     '<button class="lift-ic" data-act="liftEdit" data-kind="' + kind + '" data-id="' + s.id + '" aria-label="수정">✎</button>' +
     '<button class="lift-ic del" data-act="liftDel" data-kind="' + kind + '" data-id="' + s.id + '" aria-label="삭제">🗑</button>' +
-    '</div></div>';
+    '</div>';
+  return '<div class="lift-row' + (s.done ? ' done' : '') + '">' +
+    '<div class="lr-time">' + esc(s.time || '종일') + '</div>' +
+    '<div class="lr-main">' +
+    '<div class="lr-title">' + esc(s.title) + (s.done && liftRo() ? '' : (s.done ? ' <span class="badge b-out">완료</span>' : '')) + '</div>' +
+    '<div class="lr-sub">' + (sub.length ? sub.join(' · ') : '—') + '</div>' +
+    '</div>' + acts + '</div>';
 }
 
 /* 지게차 일정 카드 — 사용 위치 · 사용 이유/반입 물품 + 전날 체크리스트 3종 */
@@ -3116,22 +3146,26 @@ function forkRowHTML(s) {
   if (s.location) { sub.push('📍 ' + esc(s.location)); }
   if (s.assignee) { sub.push('👤 ' + esc(s.assignee)); }
   if (s.memo) { sub.push(esc(s.memo)); }
+  var ro = liftRo();
   var chips = FORK_PRE.map(function (k) {
     var on = !!pre[k[0]];
-    return '<button class="fp-chip' + (on ? ' on' : '') + '" data-act="forkPre" data-id="' + s.id + '" data-k="' + k[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+    return ro ? '<span class="fp-chip' + (on ? ' on' : '') + '">' + (on ? '☑' : '☐') + ' ' + k[1] + '</span>'
+      : '<button class="fp-chip' + (on ? ' on' : '') + '" data-act="forkPre" data-id="' + s.id + '" data-k="' + k[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
       (on ? '☑' : '☐') + ' ' + k[1] + '</button>';
   }).join('');
-  return '<div class="lift-row fork' + (s.done ? ' done' : '') + '">' +
-    '<div class="fork-top">' +
-    '<div class="lr-time">' + esc(s.time || '종일') + '</div>' +
-    '<div class="lr-main"><div class="lr-title">' + esc(s.reason || s.title) + (s.done ? ' <span class="badge b-out">완료</span>' : '') + '</div>' +
-    '<div class="lr-sub">' + (sub.length ? sub.join(' · ') : '—') + '</div></div>' +
+  var acts = ro ? (s.done ? '<span class="badge b-out">완료</span>' : '') :
     '<div class="lr-acts">' +
     '<button class="lift-chk' + (s.done ? ' on' : '') + '" data-act="liftDone" data-id="' + s.id + '" aria-label="완료 체크">' +
     (s.done ? '✅ 완료' : '완료') + '</button>' +
     '<button class="lift-ic" data-act="liftEdit" data-kind="forklift" data-id="' + s.id + '" aria-label="수정">✎</button>' +
     '<button class="lift-ic del" data-act="liftDel" data-kind="forklift" data-id="' + s.id + '" aria-label="삭제">🗑</button>' +
-    '</div></div>' +
+    '</div>';
+  return '<div class="lift-row fork' + (s.done ? ' done' : '') + '">' +
+    '<div class="fork-top">' +
+    '<div class="lr-time">' + esc(s.time || '종일') + '</div>' +
+    '<div class="lr-main"><div class="lr-title">' + esc(s.reason || s.title) + ((s.done && !ro) ? ' <span class="badge b-out">완료</span>' : '') + '</div>' +
+    '<div class="lr-sub">' + (sub.length ? sub.join(' · ') : '—') + '</div></div>' +
+    acts + '</div>' +
     '<div class="fork-pre' + (n === 3 ? ' ok' : '') + '">' +
     '<div class="fp-head"><span class="fp-t">전날 체크리스트 <b>' + n + '/3</b></span>' +
     (warn ? '<span class="fp-warn">전날 준비 미완료 (' + n + '/3)</span>' : '') +
@@ -3217,36 +3251,160 @@ function ppePager(itemKey, page, pages, total) {
     '</div>';
 }
 
+/* =========================================================
+   🛡️ 보호구 서명지 v41 (2026-12-02)
+   · 방진마스크 · 귀마개 — 이름만 있는 칩 그리드 (한 줄 4명 · 25명 한눈에)
+     서명하면 칩 전체가 바로 파스텔 민트로, 휴무자는 자동 파스텔 빨강
+   · 날짜 이동 (◀ 전날 · 날짜 선택 · 다음날 ▶ · 오늘) — 전날 것도 그대로 조회
+   · 반기(1~15일 / 16~말일) 기간 · 그 기간 총 사인 합계 (지급 대장 總計)
+   ========================================================= */
+function ppeDateKey() {
+  var k = state.ui.ppeDate;
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(k || '')) ? k : todayKey();
+}
+/* 반기 — 1~15일 / 16~말일 (말일은 28·29·30·31 자동) */
+function ppePeriodOf(k) {
+  var a = String(k || todayKey()).split('-');
+  var y = parseInt(a[0], 10), m = parseInt(a[1], 10), d = parseInt(a[2], 10);
+  var last = new Date(y, m, 0).getDate();
+  var from = d <= 15 ? 1 : 16;
+  var to = d <= 15 ? 15 : last;
+  return {
+    y: y, m: m, from: from, to: to, last: last,
+    start: y + '-' + pad2(m) + '-' + pad2(from),
+    end: y + '-' + pad2(m) + '-' + pad2(to),
+    label: m + '.' + from + ' ~ ' + m + '.' + to
+  };
+}
+/* 반기 이동 — n = -1 이전 반기 · 1 다음 반기 (그 반기의 1일로) */
+function ppePeriodMove(k, n) {
+  var p = ppePeriodOf(k);
+  if (n > 0) { return p.to < p.last ? p.start.slice(0, 8) + '16' : addDays(p.end, 1); }
+  return p.from === 16 ? p.start.slice(0, 8) + '01' : ppePeriodOf(addDays(p.start, -1)).start;
+}
+/* 그 반기에 이 품목으로 찍힌 사인 수 (지급 대장 총 계) */
+function ppePeriodSum(itemKey, k) {
+  var per = ppePeriodOf(k);
+  var n = 0;
+  (state.ppeSigs || []).forEach(function (s) {
+    if (s.itemKey !== itemKey || !s.signed) { return; }
+    if (s.date >= per.start && s.date <= per.end) { n++; }
+  });
+  return n;
+}
+/* 그 반기에 서명한 사람 수 (같은 사람이 여러 날 찍어도 1명) */
+function ppePeriodWho(itemKey, k) {
+  var per = ppePeriodOf(k);
+  var seen = {};
+  (state.ppeSigs || []).forEach(function (s) {
+    if (s.itemKey !== itemKey || !s.signed) { return; }
+    if (s.date >= per.start && s.date <= per.end) { seen[s.workerId] = 1; }
+  });
+  return Object.keys(seen).length;
+}
+/* 그 날짜의 사람 상태 — 출근(in) · 휴무(leave) · 교육중(edu) · 미출근(off) */
+function ppeDayState(p, k) {
+  if (leaveOn(p, k)) { return 'leave'; }
+  if (attTypeOf(p, k) === 'edu') { return 'edu'; }
+  var a = (p.attendance || {})[k];
+  return (a && a.in) ? 'in' : 'off';
+}
+function ppeDayRows(itemKey, k) {
+  var rows = activePeople().map(function (p) {
+    var s = ppeSigOn(p.id, itemKey, k);
+    return { p: p, st: ppeDayState(p, k), sig: !!(s && s.signed), at: (s && s.at) || '', by: (s && s.by) || '' };
+  });
+  rows.sort(function (a, b) { return a.p.name.localeCompare(b.p.name, 'ko'); });
+  rows.forEach(function (x, i) { x.no = i + 1; });
+  return rows;
+}
+function ppeDayCounts(itemKey, k) {
+  var t = 0, d = 0;
+  activePeople().forEach(function (p) {
+    if (ppeDayState(p, k) !== 'in') { return; }
+    t++;
+    var s = ppeSigOn(p.id, itemKey, k);
+    if (s && s.signed) { d++; }
+  });
+  return { target: t, done: d, left: t - d };
+}
+/* 날짜 이동 바 — ◀ 전날 · 날짜(눌러서 달력) · 다음날 ▶ · 오늘 */
+function ppeDateBarHTML(d) {
+  var today = todayKey();
+  return '<div class="ppe-db">' +
+    '<button class="pdb-a" data-act="ppeDay" data-d="-1" aria-label="전날 보기">◀</button>' +
+    '<div class="pdb-m">' +
+    '<input type="date" id="ppe_date" class="pdb-in" value="' + esc(d) + '" max="' + today + '" aria-label="날짜 선택">' +
+    '<div class="pdb-t"><b>' + shortDate(d) + ' (' + wd(d) + ')</b>' +
+    (d === today ? '<em class="pdb-now">오늘</em>' : '<em class="pdb-prev">' + (d > today ? '예정' : '지난 날') + '</em>') +
+    '</div></div>' +
+    '<button class="pdb-a" data-act="ppeDay" data-d="1" aria-label="다음날 보기"' + (d >= today ? ' disabled' : '') + '>▶</button>' +
+    '<button class="pdb-today" data-act="ppeDay" data-d="0"' + (d === today ? ' disabled' : '') + '>오늘</button>' +
+    '</div>';
+}
+/* 반기 기간 · 총 사인 합계 */
+function ppePeriodHTML(itemKey, d) {
+  var per = ppePeriodOf(d);
+  var sum = ppePeriodSum(itemKey, d);
+  var who = ppePeriodWho(itemKey, d);
+  var prevK = ppePeriodMove(d, -1), nextK = ppePeriodMove(d, 1);
+  var prevSum = ppePeriodSum(itemKey, prevK);
+  var canNext = nextK <= todayKey();
+  return '<div class="ppe-per">' +
+    '<div class="pper-top"><span class="pper-lb">기간</span><b class="pper-rg">' + per.label + '</b>' +
+    '<span class="pper-cap">2주 취합 · 1~15일 / 16~말일</span></div>' +
+    '<div class="pper-sum"><b>' + sum + '</b><span class="u">건</span>' +
+    '<em>총 사인 합계' + (who ? ' · ' + who + '명' : '') + '</em></div>' +
+    '<div class="pper-nav">' +
+    '<button data-act="ppePeriod" data-d="-1">◀ ' + ppePeriodOf(prevK).label + '<em>' + prevSum + '건</em></button>' +
+    '<button data-act="ppePeriod" data-d="1"' + (canNext ? '' : ' disabled') + '>' + ppePeriodOf(nextK).label + ' ▶' +
+    (canNext ? '<em>' + ppePeriodSum(itemKey, nextK) + '건</em>' : '') + '</button>' +
+    '</div></div>';
+}
+/* 이름만 있는 칩 — 서명 완료 / 휴무 / 교육 / 미출근을 색으로만 구분 */
+function ppeChipHTML(x, itemKey) {
+  var ro = liftRo();
+  var cls = 'ppe-ch', tag = '';
+  if (x.st === 'leave') { cls += ' lv'; tag = '휴무'; }
+  else if (x.st === 'edu') { cls += ' edu'; tag = '교육'; }
+  else if (x.st === 'off') { cls += ' off'; tag = '미출근'; }
+  else if (x.sig) { cls += ' on'; tag = '서명'; }
+  return '<button type="button" class="' + cls + '"' +
+    (ro ? ' aria-disabled="true" tabindex="-1"' : ' data-act="ppeChip" data-id="' + x.p.id + '" data-item="' + esc(itemKey) + '" aria-pressed="' + (x.sig ? 'true' : 'false') + '"') +
+    ' aria-label="' + esc(x.p.name + (tag ? ' ' + tag : '')) + '">' +
+    '<b class="ch-n">' + esc(x.p.name) + '</b>' +
+    '<em class="ch-t">' + (tag || '&nbsp;') + '</em></button>';
+}
+
 function ppeCardHTML(tg) {
-  var d = todayKey();
-  tg = tg || ppeRoster(d);
   var tab = ppeTabKey();
+  var dSel = ppeDateKey();
   var sw = '<div class="ppe-switch" role="tablist">' + PPE_TABS.map(function (t) {
     var on = tab === t.key;
     var cnt = '';
     if (t.key !== 'issue') {
-      var left = tg.list.length - ppeDailyDone(tg, t.key, d);
-      cnt = '<em class="ppe-sw-n' + (left ? ' warn' : '') + '">' + left + '</em>';
+      var c = ppeDayCounts(t.key, dSel);
+      cnt = '<em class="ppe-sw-n' + (c.left ? ' warn' : '') + '">' + c.left + '</em>';
     }
     return '<button class="ppe-sw' + (on ? ' on' : '') + '" data-act="ppeTab" data-tab="' + t.key + '" role="tab" aria-selected="' + (on ? 'true' : 'false') + '">' +
       '<span class="ppe-sw-ic">' + t.ic + '</span><span class="ppe-sw-lb">' + t.lb + '</span>' + cnt + '</button>';
   }).join('') + '</div>';
-  var body = tab === 'issue' ? ppeIssueHTML(tg) : ppeDailyHTML(tg, tab);
+  var body = tab === 'issue' ? ppeIssueHTML(tg) : ppeDailyHTML(tab);
   return '<div class="card ppe2-card" id="ppeCard">' + sw +
     '<div id="ppeBody"><div class="ppe-sec" data-sec="' + tab + '">' + body + '</div></div></div>';
 }
 
-/* ① 안전시설물 — 품목(DB) 탭 · 이름 검색 · 1줄 지급 체크 */
 function ppeIssueHTML(tg) {
   var items = ppeItemList();
   var item = state.ui.ppeItem || (items[0] && items[0].key) || 'goggles_normal';
   if (!items.filter(function (x) { return x.key === item; }).length) { item = items[0] ? items[0].key : 'goggles_normal'; }
 
+  var ro = liftRo();
   var chips = '<div class="ppe2-tabs ppe-item-tabs">' + items.map(function (x) {
     var on = item === x.key;
     return '<div class="ppe2-tab' + (on ? ' on' : '') + '" data-act="ppeItem" data-key="' + esc(x.key) + '" role="tab" aria-selected="' + (on ? 'true' : 'false') + '">' +
       '<span>' + esc(x.label) + '</span>' +
-      (on ? '<button class="ppe-tab-del" data-act="ppeItemDel" data-key="' + esc(x.key) + '" data-label="' + esc(x.label) + '" aria-label="' + esc(x.label) + ' 품목 삭제">✕</button>' : '') +
+      ((on && !ro) ? '<button class="ppe-tab-del" data-act="ppeItemDel" data-key="' + esc(x.key) + '" data-label="' + esc(x.label) + '" aria-label="' + esc(x.label) + ' 품목 삭제">✕</button>' : '') +
       '</div>';
   }).join('') + '</div>';
 
@@ -3264,12 +3422,12 @@ function ppeIssueHTML(tg) {
 
   var rows = pageRows.slice(0, shown).map(function (x) {
     var g = ppeGrantOf(x.p.id, item);
-    return '<div class="ppe1-row' + (g ? ' got' : '') + '"' + (g ? '' : ' data-act="ppeGrant" data-id="' + x.p.id + '" data-item="' + esc(item) + '" role="checkbox" aria-checked="false" tabindex="0"') + '>' +
+    return '<div class="ppe1-row' + (g ? ' got' : '') + '"' + ((g || ro) ? '' : ' data-act="ppeGrant" data-id="' + x.p.id + '" data-item="' + esc(item) + '" role="checkbox" aria-checked="false" tabindex="0"') + '>' +
       '<span class="ppe1-box' + (g ? ' on' : '') + '">' + (g ? '☑' : '☐') + '</span>' +
       '<span class="ppe1-no">' + x.no + '</span>' +
       '<span class="ppe1-nm">' + esc(x.p.name) + '</span>' +
       '<span class="ppe1-tm">' + esc(teamLabel(x.p.teamId)) + '</span>' +
-      (g ? '<button class="ppe1-date" data-act="ppeUnlock" data-id="' + x.p.id + '" data-item="' + esc(item) + '" data-date="' + esc(g.date) + '" aria-label="재지급">' + mdShort(g.date) + '</button>' : '') +
+      (g && !ro ? '<button class="ppe1-date" data-act="ppeUnlock" data-id="' + x.p.id + '" data-item="' + esc(item) + '" data-date="' + esc(g.date) + '" aria-label="재지급">' + mdShort(g.date) + '</button>' : (g ? '<span class="ppe1-date ro">' + mdShort(g.date) + '</span>' : '')) +
       '</div>';
   }).join('');
 
@@ -3277,7 +3435,7 @@ function ppeIssueHTML(tg) {
     '<div class="muted">품목을 눌러 고르고, 줄을 누르면 지급 서명 · 오른쪽 날짜는 이미 지급</div></div>' +
     '<div class="ppe-issue-bar"><span class="ppe-issue-lb">품목</span>' +
     '<button class="ppe-mini" data-act="ppeGrid">▦ 한눈에 보기</button>' +
-    '<button class="ppe-mini" data-act="ppeItemAdd">＋ 품목 추가</button></div>' +
+    (ro ? '' : '<button class="ppe-mini" data-act="ppeItemAdd">＋ 품목 추가</button>') + '</div>' +
     chips +
     '<label class="name-search ppe2-search"><span class="ns-ic">🔍</span>' +
     '<input id="ppe_issue_q" class="ns-in" placeholder="이름으로 찾기" value="' + esc(state.ui.ppeIssueQ || '') + '">' +
@@ -3285,7 +3443,7 @@ function ppeIssueHTML(tg) {
     '<div class="ppe1-list" id="ppeIssueList">' + (rows || '<div class="empty"><span class="e-ic">🛡️</span>' + (q ? '검색 결과가 없습니다.' : '오늘 출근한 사람이 없습니다.') + '</div>') + '</div>' +
     (shown < pageRows.length ? ppeMoreBtn('issue', shown, pageRows.length, 'ppeMoreIssue') : '') +
     ppePager('issue', page, pages, vis.length) +
-    '<div class="ppe2-item-hint">날짜 배지를 누르면 <b>재지급</b>(분실·교체) 확인 후 다시 지급할 수 있습니다.</div>';
+    '<div class="ppe2-item-hint">' + (ro ? '보기 전용 · 지급 날짜는 마지막으로 받은 날' : '날짜 배지를 누르면 <b>재지급</b>(분실·교체) 확인 후 다시 지급할 수 있습니다.') + '</div>';
 }
 
 /* ② 방진마스크 · ③ 귀마개 — 오늘 출근자 1줄 체크 */
@@ -3333,57 +3491,54 @@ function ppeTeamOrderHTML() {
     }).join('') +
     '<button class="ppe-ord-done" data-act="ppeOrderDone">순서 저장 · 완료</button></div>';
 }
-function ppeDailyHTML(tg, itemKey) {
-  var d = todayKey();
+function ppeDailyHTML(itemKey) {
+  var ro = liftRo();
+  var d = ppeDateKey();
   var T = ppeTabInfo(itemKey);
-  var qk = ppeStKey(itemKey, 'q'), sk = ppeStKey(itemKey, 'shown'), pk = ppeStKey(itemKey, 'page');
+  var qk = ppeStKey(itemKey, 'q');
   var q = normNameQ(state.ui[qk] || '');
   var teamF = state.ui.ppeTeam || '';
   var onlyUns = !!state.ui.ppeUnsignedOnly;
-  var done = ppeDailyDone(tg, itemKey, d);
+  var rows = ppeDayRows(itemKey, d);
+  var cnt = ppeDayCounts(itemKey, d);
+  var nl = 0, ne = 0, no = 0;
+  rows.forEach(function (x) {
+    if (x.st === 'leave') { nl++; } else if (x.st === 'edu') { ne++; } else if (x.st === 'off') { no++; }
+  });
 
-  var vis = tg.list.filter(function (x) {
+  var vis = rows.filter(function (x) {
     if (teamF && String(x.p.teamId || '') !== teamF) { return false; }
-    var s = ppeSigOn(x.p.id, itemKey, d);
-    if (onlyUns && s && s.signed) { return false; }
+    if (onlyUns && !(x.st === 'in' && !x.sig)) { return false; }
     if (q && normNameQ(x.p.name).indexOf(q) < 0) { return false; }
     return true;
   });
-  var pages = Math.max(1, Math.ceil(vis.length / PPE_PAGE));
-  var page = Math.min(Math.max(1, state.ui[pk] || 1), pages);
-  var pageRows = vis.slice((page - 1) * PPE_PAGE, page * PPE_PAGE);
-  var shown = Math.min(Math.max(PPE_SHOW_INIT, state.ui[sk] || PPE_SHOW_INIT), pageRows.length || PPE_SHOW_INIT);
+  var chips = vis.map(function (x) { return ppeChipHTML(x, itemKey); }).join('');
 
-  var rows = pageRows.slice(0, shown).map(function (x) {
-    var s = ppeSigOn(x.p.id, itemKey, d);
-    var on = !!(s && s.signed);
-    return '<div class="ppe1-row' + (on ? ' ok' : '') + '" data-act="ppeTick" data-id="' + x.p.id + '" data-item="' + itemKey + '" role="checkbox" aria-checked="' + (on ? 'true' : 'false') + '" tabindex="0">' +
-      '<span class="ppe1-box' + (on ? ' on' : '') + '">' + (on ? '☑' : '☐') + '</span>' +
-      '<span class="ppe1-no">' + x.no + '</span>' +
-      '<span class="ppe1-nm">' + esc(x.p.name) + '</span>' +
-      '<span class="ppe1-tm">' + esc(teamLabel(x.p.teamId)) + '</span>' +
-      '</div>';
-  }).join('');
-
-  var teamChips = state.ui.ppeTeamOrder ? ppeTeamOrderHTML() : ppeTeamChipsHTML(teamF);
-
-  var excl = tg.off.map(function (x) { return esc(x.p.name) + '(휴무)'; })
-    .concat(tg.absent.map(function (x) { return esc(x.p.name) + '(미출근)'; }));
-
-  return '<div class="ppe2-head"><div class="sec-t">' + T.no + '. ' + T.ic + ' ' + T.lb + ' <span class="ppe2-cap">' + shortDate(d) + ' 출근자만</span></div>' +
-    '<div class="muted">휴무 · 결근자는 빼서 종이 대장 적을 때 실수 0%</div></div>' +
+  return '<div class="ppe2-head"><div class="sec-t">' + T.no + '. ' + T.ic + ' ' + T.lb +
+    ' <span class="ppe2-cap">' + shortDate(d) + ' (' + wd(d) + ')</span></div>' +
+    '<div class="muted">' + (ro ? '이름만 보이는 서명 현황 · 보기 전용' : '이름을 누르면 바로 서명 · 한 번 더 누르면 취소') + '</div></div>' +
+    ppeDateBarHTML(d) +
+    ppePeriodHTML(itemKey, d) +
+    '<div class="ppe-dayline">' +
+    '<span class="pd-lab">' + shortDate(d) + ' (' + wd(d) + ')</span>' +
+    '<span class="pd-ok">서명 <b>' + cnt.done + '</b></span>' +
+    '<span class="pd-no">미서명 <b>' + cnt.left + '</b></span>' +
+    '<span class="pd-t">대상 ' + cnt.target + '명</span>' +
+    '</div>' +
     '<div class="ppe2-toolbar">' +
     '<label class="name-search ppe2-search"><span class="ns-ic">🔍</span>' +
     '<input id="' + (itemKey === PPE_EAR_KEY ? 'ppe_ear_q' : 'ppe_q') + '" class="ns-in" placeholder="이름으로 찾기" value="' + esc(state.ui[qk] || '') + '">' +
     '<button class="ns-x' + (state.ui[qk] ? '' : ' hide') + '" data-act="ppeClear" data-item="' + itemKey + '" aria-label="검색 지우기">×</button></label>' +
     '<button class="ppe2-uns' + (onlyUns ? ' on' : '') + '" data-act="ppeUnsigned" aria-pressed="' + (onlyUns ? 'true' : 'false') + '">미서명만</button>' +
-    '</div>' + teamChips +
-    '<div class="ppe2-counts"><span class="ok">서명 완료 <b>' + done + '</b></span><span class="no">미서명 <b>' + (tg.list.length - done) + '</b></span></div>' +
-    '<div class="ppe1-list" id="ppeList">' + (rows || '<div class="empty"><span class="e-ic">🛡️</span>조건에 맞는 출근자가 없습니다.<br>검색어 · 팀 필터를 바꿔 보세요.</div>') + '</div>' +
-    (shown < pageRows.length ? ppeMoreBtn(itemKey, shown, pageRows.length) : '') +
-    ppePager(itemKey, page, pages, vis.length) +
-    (excl.length ? '<div class="ppe-x1">⛔ 제외 ' + excl.length + '명 · ' + excl.join(' · ') + '</div>' : '') +
-    '<div class="ppe2-note">번호는 <b>오늘 출근자</b>를 이름 가나다순으로 1번부터 매겼습니다. 한 사람당 하루 1번만 서명됩니다(중복은 DB에서 차단).</div>';
+    '</div>' +
+    (state.ui.ppeTeamOrder && !ro ? ppeTeamOrderHTML() : ppeTeamChipsHTML(teamF)) +
+    '<div class="ppe-legend"><i class="lgd on"></i>서명<i class="lgd lv"></i>휴무<i class="lgd edu"></i>교육<i class="lgd off"></i>미출근' +
+    (!ro ? '<i class="lgd none"></i>미서명' : '') + '</div>' +
+    '<div class="ppe-chips">' + (chips || '<div class="empty" style="grid-column:1/-1"><span class="e-ic">🛡️</span>조건에 맞는 사람이 없습니다.<br>검색어 · 팀 필터를 바꿔 보세요.</div>') + '</div>' +
+    ((nl || ne || no) ? '<div class="ppe-dayx">서명 대상 아님 · ' +
+      (nl ? '휴무 <b>' + nl + '</b>명 ' : '') + (ne ? '교육중 <b>' + ne + '</b>명 ' : '') + (no ? '미출근 <b>' + no + '</b>명' : '') + '</div>' : '') +
+    (ro ? '<div class="ppe-ro-note">보기 전용 · 서명은 양중 담당자 · 관리자 · 팀장이 합니다</div>'
+      : '<div class="ppe2-note">이름 가나다순 · 한 사람당 하루 1번만 서명됩니다(중복은 DB에서 차단). 휴무 · 교육중 · 미출근은 서명 대상이 아닙니다.</div>');
 }
 
 /* ▦ 한눈에 보기 — 등록된 모든 품목 그리드 (누르면 그 품목으로 이동) */
@@ -3407,13 +3562,13 @@ function liftForkliftView() {
   return '<div class="card">' +
     '<div class="card-head"><div><div class="sec-t">🚜 지게차일정</div>' +
     '<div class="muted">' + (pending ? '미완료 ' + pending + '건 · ' : '') + '날짜 · 작업 구역 · 담당자</div></div>' +
-    '<button class="lift-add" data-act="liftNew" data-kind="forklift">＋ 등록</button></div>' +
+    (liftRo() ? '' : '<button class="lift-add" data-act="liftNew" data-kind="forklift">＋ 등록</button>') + '</div>' +
     liftDateNav('liftForkDay', 'liftForkDate') +
     '<div class="lift-list">' +
     (list.length ? list.map(function (s) { return liftRowHTML(s, 'forklift'); }).join('') :
-      '<div class="empty"><span class="e-ic">🚜</span>이 날짜에 지게차 일정이 없습니다.<br><b>＋ 등록</b>으로 작업 구역 · 내용을 넣어 주세요.</div>') +
+      '<div class="empty"><span class="e-ic">🚜</span>이 날짜에 지게차 일정이 없습니다.' + (liftRo() ? '' : '<br><b>＋ 등록</b>으로 작업 구역 · 내용을 넣어 주세요.') + '</div>') +
     '</div></div>' +
-    '<div class="foot-note">완료 체크하면 목록에 완료로 표시되고 다른 사람 화면에도 바로 반영됩니다</div>';
+    '<div class="foot-note">' + (liftRo() ? '기술인 화면 · 보기 전용' : '완료 체크하면 목록에 완료로 표시되고 다른 사람 화면에도 바로 반영됩니다') + '</div>';
 }
 
 /* 자재주문내역 — 월별 · 날짜별 칸으로 묶고, 품목 카드마다 우상단 ✕ (v38)
@@ -3423,27 +3578,59 @@ function orderMonthName(k) { var p = String(k).split('-'); return parseInt(p[1],
 /* 규격×수량 여러 개를 한 줄로 저장했을 때(예: 100A × 3개 · 300A × 3개) */
 function orderSpecPairs(spec) { return String(spec || '').indexOf('×') >= 0; }
 
+/* 수량 표기 — 항상 EA (v41 · 2026-12-02)
+   · '100' · '3개' · '3ea' → '100 EA' · '3 EA' · '3 EA' (이미 EA 면 그대로)
+   · 규격×수량 한 덩이 '100A × 3개 · 300A × 3' → '100A × 3 EA · 300A × 3 EA'
+   · 수량이 아닌 글자('2톤' 등)는 건드리지 않는다 */
+function eaOne(s) {
+  var t = String(s === null || s === undefined ? '' : s).replace(/\s+/g, ' ').trim();
+  if (!t) { return t; }
+  var m = /^([\d,.]+)\s*(ea|개)?$/i.exec(t);
+  return m ? (m[1] + ' EA') : t;
+}
+function eaQty(v) {
+  var t = String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim();
+  if (!t) { return ''; }
+  if (t.indexOf('×') >= 0) {
+    return t.split('·').map(function (part) {
+      return part.split('×').map(function (seg, i) { return i === 0 ? seg.trim() : eaOne(seg); }).join(' × ');
+    }).join(' · ');
+  }
+  return eaOne(t);
+}
+/* 입력칸에는 숫자만 — '3 EA' · '3개' → '3' */
+function eaStrip(v) {
+  var t = String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim();
+  var m = /^([\d,.]+)\s*(ea|개)?$/i.exec(t);
+  return m ? m[1] : t;
+}
+
 function orderCardHTML(o) {
+  var ro = liftRo();
   var spec = String(o.spec || '');
   var pairs = orderSpecPairs(spec);
   var sub = '';
   if (spec) {
-    sub += '<div class="ord-spec' + (pairs ? ' ord-pairs' : '') + '"><span class="ord-spec-k">규격</span>' + esc(spec) + '</div>';
+    sub += '<div class="ord-spec' + (pairs ? ' ord-pairs' : '' ) + '"><span class="ord-spec-k">규격</span>' + esc(eaQty(spec)) + '</div>';
   }
   if (o.memo) { sub += '<div class="ord-memo">' + esc(o.memo) + '</div>'; }
-  return '<div class="ord-card' + (o.received ? ' done' : '') + '" data-name="' + esc((o.item || '') + ' ' + spec + ' ' + (o.memo || '')) + '">' +
-    '<div class="ord-body">' +
-    '<div class="ord-main">' +
-    '<div class="ord-line"><span class="ord-item" title="' + esc(o.item) + '">' + esc(o.item) + '</span>' +
-    (!pairs && o.qty ? '<span class="ord-qty">' + esc(o.qty) + '</span>' : '') + '</div>' +
-    sub +
-    '</div>' +
+  /* v41 — 오른쪽은 입고/완료만, 품명(왼쪽)을 누르면 수정 모달 */
+  var acts = ro ? '<span class="ord-st ro' + (o.received ? ' on' : '') + '">' + (o.received ? '✓ 완료' : '입고 중') + '</span>' :
     '<div class="ord-acts">' +
     '<button class="ord-st' + (o.received ? ' on' : '') + '" data-act="orderReceived" data-id="' + o.id + '" aria-pressed="' + (o.received ? 'true' : 'false') + '" aria-label="' + (o.received ? '입고 중으로 되돌리기' : '완료로 바꾸기') + '">' +
     (o.received ? '✓ 완료' : '입고 중') + '</button>' +
-    '<button class="ord-ed" data-act="orderEdit" data-id="' + o.id + '" aria-label="수정">✎ 수정</button>' +
-    '</div></div>' +
-    '<button class="ord-x" data-act="orderDel" data-id="' + o.id + '" aria-label="삭제" title="삭제">✕</button>' +
+    '</div>';
+  return '<div class="ord-card' + (o.received ? ' done' : '') + '" data-name="' + esc((o.item || '') + ' ' + spec + ' ' + (o.memo || '')) + '">' +
+    '<div class="ord-body">' +
+    '<div class="ord-main' + (ro ? '' : ' ord-hit') + '"' + (ro ? '' : ' data-act="orderEdit" data-id="' + o.id + '" role="button" tabindex="0" aria-label="' + esc(o.item) + ' 수정"') + '>' +
+    '<div class="ord-line"><span class="ord-item" title="' + esc(o.item) + '">' + esc(o.item) + '</span>' +
+    (!pairs && o.qty ? '<span class="ord-qty">' + esc(eaQty(o.qty)) + '</span>' : '') +
+    (ro ? '' : '<span class="ord-pen" aria-hidden="true">✎</span>') + '</div>' +
+    sub +
+    '</div>' +
+    acts +
+    '</div>' +
+    (ro ? '' : '<button class="ord-x" data-act="orderDel" data-id="' + o.id + '" aria-label="삭제" title="삭제">✕</button>') +
     '</div>';
 }
 
@@ -3491,12 +3678,12 @@ function liftOrdersView() {
 
   var empty = state.materialOrders.length
     ? '<div class="empty"><span class="e-ic">📦</span>조건에 맞는 주문이 없습니다.</div>'
-    : '<div class="empty"><span class="e-ic">📦</span>주문 내역이 없습니다.<br><b>＋ 등록</b>으로 품명 · 수량을 넣어 주세요.</div>';
+    : '<div class="empty"><span class="e-ic">📦</span>주문 내역이 없습니다.' + (liftRo() ? '' : '<br><b>＋ 등록</b>으로 품명 · 수량을 넣어 주세요.') + '</div>';
 
   return '<div class="card">' +
     '<div class="card-head"><div><div class="sec-t">📦 자재주문내역</div>' +
-    '<div class="muted">입고 중 <b>' + wait + '</b>건 · 물건이 오면 눌러 <b>완료</b>로 바꿔 주세요</div></div>' +
-    '<button class="lift-add" data-act="orderNew">＋ 등록</button></div>' +
+    '<div class="muted">입고 중 <b>' + wait + '</b>건' + (liftRo() ? '' : ' · <b>자재명을 누르면 수정</b> · 오른쪽 버튼으로 입고/완료') + '</div></div>' +
+    (liftRo() ? '' : '<button class="lift-add" data-act="orderNew">＋ 등록</button>') + '</div>' +
     '<div class="ord-mrow"><span class="ord-mlab">월별</span>' + mchips.map(function (c) {
       return '<button class="mchip' + (mv === c[0] ? ' on' : '') + '" data-act="orderMonth" data-m="' + c[0] + '">' + c[1] + '</button>';
     }).join('') + '</div>' +
@@ -3507,7 +3694,7 @@ function liftOrdersView() {
     '<div data-list="orders">' + (body || empty) +
     '<div class="empty hide" data-empty="orders"><span class="e-ic">🔍</span>검색 결과가 없습니다.</div></div>' +
     '</div>' +
-    '<div class="foot-note">입고 여부는 이 화면에서 바로 바꿀 수 있습니다</div>';
+    '<div class="foot-note">' + (liftRo() ? '기술인 화면 · 보기 전용' : '자재명을 누르면 수정 · 오른쪽 버튼으로 입고 여부를 바꿉니다') + '</div>';
 }
 
 /* 공도구리스트 — 실제 엑셀(공도구 · 자율점검 · 소화기) 기준 · 공구장님용 큰 UI */
@@ -3535,33 +3722,37 @@ function liftToolsView() {
       '<b>' + c[1] + '</b><span>' + toolCatCount(c[0]) + '종 · ' + toolQtyTotal(c[0]) + '개</span></button>';
   }).join('') + '</div>';
 
+  var ro = liftRo();
   var rows = list.map(function (t) {
     var ok = t.status !== '불량';
+    var qty = ro
+      ? '<span class="tq-num ro">' + (t.quantity || 0) + '개</span>'
+      : '<div class="tool-qty-ctl">' +
+      '<button class="tq-btn" data-act="toolDec" data-id="' + t.id + '" aria-label="하나 줄이기">－</button>' +
+      '<button class="tq-num" data-act="toolQtyEdit" data-id="' + t.id + '" aria-label="갯수 수정">' + (t.quantity || 0) + '개</button>' +
+      '<button class="tq-btn" data-act="toolInc" data-id="' + t.id + '" aria-label="하나 늘리기">＋</button>' +
+      '</div>';
     return '<div class="tool-row' + (ok ? '' : ' bad') + '" data-id="' + t.id + '" data-name="' + esc(t.name) + '">' +
       '<div class="tr-main"><div class="tr-name">' + esc(t.name) + '</div>' +
       '<div class="tr-sub">' + esc(t.category) +
       '<span class="tr-co"> · ' + esc(t.company || '한양이엔지(PCW)') + '</span>' +
       (t.checkDate ? ' · 점검 ' + shortDate(t.checkDate) : '') + '</div></div>' +
-      '<div class="tool-qty-ctl">' +
-      '<button class="tq-btn" data-act="toolDec" data-id="' + t.id + '" aria-label="하나 줄이기">－</button>' +
-      '<button class="tq-num" data-act="toolQtyEdit" data-id="' + t.id + '" aria-label="갯수 수정">' + (t.quantity || 0) + '개</button>' +
-      '<button class="tq-btn" data-act="toolInc" data-id="' + t.id + '" aria-label="하나 늘리기">＋</button>' +
-      '</div>' +
-      '<button class="lift-ic" data-act="toolEdit" data-id="' + t.id + '" aria-label="이름 · 정보 수정">✎</button>' +
+      qty +
+      (ro ? '' : '<button class="lift-ic" data-act="toolEdit" data-id="' + t.id + '" aria-label="이름 · 정보 수정">✎</button>') +
       '</div>';
   }).join('');
 
   return '<div class="card tool-card">' +
     '<div class="card-head"><div><div class="sec-t">🧰 공도구리스트</div>' +
     '<div class="muted">' + (f === 'all' ? '전체 ' + toolCatCount('all') + '종 · ' + toolQtyTotal('all') + '개' : esc(f) + ' ' + toolCatCount(f) + '종 · ' + toolQtyTotal(f) + '개') +
-    ' · 갯수를 눌러 바로 고칠 수 있습니다</div></div></div>' +
+    (ro ? '' : ' · 갯수를 눌러 바로 고칠 수 있습니다') + '</div></div></div>' +
     chips +
-    '<button class="tool-add-big" data-act="toolNew">＋ 공도구 추가</button>' +
-    '<div class="tool-list">' + (rows || '<div class="empty"><span class="e-ic">🧰</span>이 분류에 등록된 공도구가 없습니다.<br><b>＋ 공도구 추가</b>를 눌러 주세요.</div>') + '</div>' +
-    '<button class="tool-export" data-act="toolExport">📊 엑셀 내보내기 <span>원본 양식 3장</span></button>' +
-    '<div class="hint">엑셀은 <b>공도구 · 자율점검 · 소화기</b> 3장으로 나오고, 갯수만큼 <b>품명-1 ~ 품명-N</b> 으로 펼쳐집니다.</div>' +
+    (ro ? '' : '<button class="tool-add-big" data-act="toolNew">＋ 공도구 추가</button>') +
+    '<div class="tool-list">' + (rows || '<div class="empty"><span class="e-ic">🧰</span>이 분류에 등록된 공도구가 없습니다.' + (ro ? '' : '<br><b>＋ 공도구 추가</b>를 눌러 주세요.') + '</div>') + '</div>' +
+    (ro ? '' : '<button class="tool-export" data-act="toolExport">📊 엑셀 내보내기 <span>원본 양식 3장</span></button>' +
+      '<div class="hint">엑셀은 <b>공도구 · 자율점검 · 소화기</b> 3장으로 나오고, 갯수만큼 <b>품명-1 ~ 품명-N</b> 으로 펼쳐집니다.</div>') +
     '</div>' +
-    '<div class="foot-note">공구장님 화면 · 갯수는 − / ＋ 또는 숫자를 눌러 수정</div>';
+    '<div class="foot-note">' + (ro ? '기술인 화면 · 보기 전용' : '공구장님 화면 · 갯수는 − / ＋ 또는 숫자를 눌러 수정') + '</div>';
 }
 
 /* 관리자 전체 현황에 붙는 양중 요약 (4탭 UX 는 그대로) */
