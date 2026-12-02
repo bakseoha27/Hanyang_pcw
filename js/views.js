@@ -3077,26 +3077,55 @@ function openPerson(id) {
    · [양중] 역할 — 반입일정 · 지게차일정 · 자재주문내역 · 공도구리스트 · 보호구 서명지
    · 이 화면에는 단가·평균단가·일당 등 어떤 금액도 그리지 않는다.
    ========================================================= */
-/* 기술인 화면의 [양중] 탭은 보기 전용 — 쓰기 버튼은 그리지도 않고, 동작도 막는다 (v41) */
+/* 기술인 화면의 [양중] 탭은 보기 전용 — 쓰기 버튼은 그리지도 않고, 동작도 막는다 (v41)
+   v43 : 기술인은 반입일정 · 공도구 갯수만 보는 단순 화면 (보호구 서명지 · 지게차 · 자재주문 없음) */
 function liftRo() { return state.role !== 'lifting'; }
 
 function liftingView() {
   var p = me();
   if (!p) { return ''; }
-  var ro = liftRo();
+  if (liftRo()) { return liftWorkerView(p); }
   var tab = state.ui.liftingTab || 'all';
   var body = tab === 'forklift' ? liftForkliftView() :
     tab === 'orders' ? liftOrdersView() :
       tab === 'tools' ? liftToolsView() : liftAllView();
-  var head = ro
-    ? '<div class="hello lift-hello"><span class="av lg">' + esc(p.name.slice(0, 1)) + '</span>' +
-    '<div><div class="h-name">' + esc(p.name) + ' 님 · 양중 <span class="tag tag-ro">보기 전용</span></div>' +
-    '<div class="muted">' + longDate(todayKey()) + ' · 반입 · 지게차 · 자재 · 공도구 · 보호구 서명 <b>보기만</b></div></div></div>'
-    : '<div class="hello lift-hello"><span class="av lg">' + esc(p.name.slice(0, 1)) + '</span>' +
+  var head = '<div class="hello lift-hello"><span class="av lg">' + esc(p.name.slice(0, 1)) + '</span>' +
     '<div><div class="h-name">' + esc(p.name) + ' 님 · 양중 <span class="tag tag-lift">양중</span></div>' +
     '<div class="muted">' + longDate(todayKey()) + ' · 반입 · 지게차 · 자재 · 공도구 · 보호구 서명</div></div></div>';
-  return head + body +
-    (ro ? '<div class="lift-ro-note">기술인 화면 · 양중 자료는 <b>보기만</b> 됩니다. 추가 · 수정 · 서명은 양중 담당자 화면에서 합니다.</div>' : '');
+  return head + body;
+}
+
+/* =========================================================
+   기술인 [양중] 탭 (v43 · 2026-12-02)
+   · 반입일정 · 공도구 리스트(갯수)만 — 기술인에게 필요 없는
+     보호구 서명지 · 지게차 일정 · 자재주문내역은 그리지 않는다.
+   · 쓰기(등록 · 수정 · 삭제 · 갯수 ± · 서명) 버튼은 0개.
+   ========================================================= */
+function liftWorkerView(p) {
+  var today = todayKey();
+  var d = state.ui.liftDate || today;
+  var dl = liftListOf('delivery', d);
+  var todayN = liftListOf('delivery', today).length;
+  var head = '<div class="hello lift-hello"><span class="av lg">' + esc(p.name.slice(0, 1)) + '</span>' +
+    '<div><div class="h-name">' + esc(p.name) + ' 님 · 양중 <span class="tag tag-ro">보기 전용</span></div>' +
+    '<div class="muted">' + longDate(today) + ' · 반입일정 · 공도구 갯수 <b>보기만</b></div></div></div>';
+
+  var sum = '<div class="card lift-sum-card"><div class="lift-sum two">' +
+    '<div class="ls"><b>' + todayN + '</b><span>오늘 반입</span></div>' +
+    '<div class="ls"><b>' + toolQtyTotal('all') + '</b><span>공도구 갯수</span></div>' +
+    '</div></div>';
+
+  var delivery = '<div class="card">' +
+    '<div class="card-head"><div><div class="sec-t">🏗️ 반입일정</div>' +
+    '<div class="muted">양중 · 자재 반입 일정 (보기)</div></div></div>' +
+    liftDateNav('liftDay', 'liftDate') +
+    '<div class="lift-list">' +
+    (dl.length ? dl.map(function (s) { return liftRowHTML(s, 'delivery'); }).join('') :
+      '<div class="empty"><span class="e-ic">🏗️</span>이 날짜에 반입일정이 없습니다.</div>') +
+    '</div></div>';
+
+  /* 공도구리스트 — liftRo() 가 참이라 갯수만 보이고 추가·수정·± 버튼은 없다 */
+  return head + sum + delivery + liftToolsView();
 }
 
 function liftDateNav(act, key) {
