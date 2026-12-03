@@ -111,6 +111,8 @@ textarea.mono{font-family:"D2Coding","Roboto Mono",monospace;font-size:14.5px;li
 /* 여러 줄 입력칸은 rows 만큼 높게 (예전엔 48px 로 눌려 있었음) */
 textarea,.field textarea{height:auto;}
 .rep-input{min-height:158px;}
+/* v45 — 작업일보 [작업내용] 예시 문구는 값이 아니라 흐릿한 회색 placeholder 로 */
+.field textarea::placeholder{color:#98A2B3;font-weight:600;opacity:1;}
 /* 퇴사 신청 맨 윗줄 체크 2개 */
 .resign-checks{display:flex;gap:8px;margin-top:6px;}
 .resign-checks .chk{

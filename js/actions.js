@@ -2264,9 +2264,19 @@ var ACTIONS = {
     state.ui.gsMonth = shiftMonth(state.ui.gsMonth || todayKey().slice(0, 7), d);
     render();
   },
+  /* 인원별 출퇴근 : 조 필터 — 여러 조를 동시에 토글 (v45)
+     `전체` = 모두 해제 · 고른 조를 다시 누르면 해제 · 남는 게 없으면 전체 */
   adminFilter: function (el) {
-    state.ui.adminTeamFilter = el.getAttribute('data-f');
-    state.ui.teamMenu = false;
+    var f = el.getAttribute('data-f') || 'all';
+    var sel = adminTeamSel().slice();
+    if (!f || f === 'all') {
+      sel = [];
+    } else {
+      var i = sel.indexOf(f);
+      if (i >= 0) { sel.splice(i, 1); } else { sel.push(f); }
+    }
+    state.ui.adminTeamFilter = sel;
+    state.ui.teamMenu = true;   /* 여러 조를 이어서 고를 수 있게 패널을 연린 채 둔다 */
     render();
   },
   /* 인원별 출퇴근 : [전체 ▾] 조 선택 드롭다운 */
@@ -2346,16 +2356,40 @@ var ACTIONS = {
     state.ui.certSel = [];
     render();
   },
-  /* 공수 일괄 적용 : 전체 선택 / 선택 해제 (지금 화면에 보이는 인원 기준) */
+  /* 공수 일괄 적용 : 전체 선택 / 선택 해제 (지금 화면에 보이는 인원 기준)
+     v45 — 전체 선택할 때는 고른 날짜의 휴무·조퇴 인원을 자동으로 뺀다 */
   bulkAll: function () {
     var vis = bulkChecksVisible();
-    var allOn = vis.length > 0 && vis.every(function (c) { return c.checked; });
+    var can = bulkChecksSelectable();   /* 휴무·조퇴 제외한 선택 대상 */
+    var allOn = can.length > 0 && can.every(function (c) { return c.checked; });
+    if (allOn) {
+      vis.forEach(function (c) {
+        c.checked = false;
+        delete bulkSel[c.getAttribute('data-id')];
+      });
+      syncBulkUI();
+      return;
+    }
+    var date = bulkSelDate();
+    var picked = 0, offN = 0;
     vis.forEach(function (c) {
-      c.checked = !allOn;
       var id = c.getAttribute('data-id');
-      if (allOn) { delete bulkSel[id]; } else { bulkSel[id] = 1; }
+      var p = personById(id);
+      if (p && bulkOffReason(p, date)) {   /* 휴무·조퇴 — 체크하지 않는다 */
+        c.checked = false;
+        delete bulkSel[id];
+        offN++;
+        return;
+      }
+      c.checked = true;
+      bulkSel[id] = 1;
+      picked++;
     });
     syncBulkUI();
+    if (offN) {
+      toast('<b>' + picked + '명</b> 선택 (휴무·조퇴 <b>' + offN + '명</b> 제외)' +
+        '<br>' + longDate(date) + ' 기준입니다');
+    }
   },
   bulkGsApply: function () {
     if (!canManage()) { toast('관리자·팀장만 공수를 일괄 적용할 수 있습니다.'); return; }

@@ -486,7 +486,9 @@ function buildState(d) {
     adminDashView: ui.adminDashView === 'gongsu' ? 'gongsu' : 'today',
     adminGsTeam: ui.adminGsTeam || 'all',
     gsMonth: ui.gsMonth || todayKey().slice(0, 7),
-    adminTeamFilter: ui.adminTeamFilter || 'all',
+    /* 인원별 출퇴근 조 필터 — v45 부터 배열 (여러 조 동시 선택). 예전 문자열 값도 받아 준다 */
+    adminTeamFilter: Array.isArray(ui.adminTeamFilter) ? ui.adminTeamFilter.filter(Boolean)
+      : (ui.adminTeamFilter && ui.adminTeamFilter !== 'all' ? [ui.adminTeamFilter] : []),
     reportDate: ui.reportDate || todayKey(),
     pMonth: ui.pMonth || todayKey().slice(0, 7),
     schedMonth: ui.schedMonth || todayKey().slice(0, 7),

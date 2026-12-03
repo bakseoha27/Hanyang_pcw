@@ -271,7 +271,8 @@ function syncBulkUI() {
     var row = x.closest('.p-row');
     return row && !row.classList.contains('q-hide');
   });
-  var allOn = vis.length > 0 && vis.every(function (x) { return x.checked; });
+  var can = bulkChecksSelectable();
+  var allOn = can.length > 0 && can.every(function (x) { return x.checked; });
   var b = document.getElementById('bulkAllBtn');
   if (b) { b.textContent = allOn ? '선택 해제' : '전체 선택'; }
   /* 인원별 출퇴근 줄의 [☑️ 전체 선택] — 아코디언을 열지 않아도 바로 선택/해제 */
@@ -295,6 +296,27 @@ function bulkChecksVisible() {
     var row = x.closest('.p-row');
     return row && !row.classList.contains('q-hide') && !row.classList.contains('q-off');
   });
+}
+/* 전체 선택 대상 — 지금 화면에 보이면서 그 날짜에 휴무·조퇴가 아닌 사람 (v45) */
+function bulkChecksSelectable() {
+  var date = bulkSelDate();
+  return bulkChecksVisible().filter(function (c) {
+    return !bulkOffReason(personById(c.getAttribute('data-id')), date);
+  });
+}
+/* 공수 일괄 적용 날짜 — 입력값이 없으면 오늘 (v45) */
+function bulkSelDate() {
+  var inp = document.getElementById('bulkDate');
+  var v = (inp && inp.value) || state.ui.bulkDate || '';
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : todayKey();
+}
+/* 그 날짜에 휴무·조퇴면 이유 문자열, 아니면 '' (v45 — 전체 선택에서 자동 제외) */
+function bulkOffReason(p, date) {
+  if (!p) { return ''; }
+  if (leaveOn(p, date)) { return '휴무'; }
+  if (earlyLeaveOn(p, date)) { return '조퇴'; }
+  if (attTypeOf(p, date) === 'leave') { return '휴무'; }
+  return '';
 }
 
 /* 공수 일괄 적용 — 시간 선택창 항목
@@ -1273,15 +1295,25 @@ function contactsView(p) {
 /* =========================================================
    작업일보 (기술인)
    ========================================================= */
+/* 직전 일보의 작업위치 — 같은 조의 오늘 이전 최근 일보 (v45 자동 채움) */
+function lastReportLocation(tid) {
+  var prev = state.reports.filter(function (r) {
+    return r.teamId === tid && r.date < todayKey() && String(r.location || '').trim();
+  }).sort(function (a, b) {
+    if (a.date !== b.date) { return a.date < b.date ? 1 : -1; }
+    return (a.submittedAt || '') < (b.submittedAt || '') ? 1 : -1;
+  })[0];
+  return prev ? String(prev.location).trim() : '';
+}
 function ensureDraft(tid) {
   if (!state.draft || state.draft.teamId !== tid) {
     state.draft = {
       teamId: tid,
       memberIds: reportMemberIds(tid, todayKey()),   /* 휴무자 · 교육중은 처음부터 빠진다 (v40) */
-      location: '',
+      location: lastReportLocation(tid),             /* v45 — 직전 일보 작업위치로 미리 채움 */
       timeFrom: '08:00',
       timeTo: '17:00',
-      content: 'RD 용접 FINAL 0P\nRD 서포트 0EA',
+      content: '',   /* v45 — 기본 양식은 실제 값이 아니라 회색 placeholder 예시로만 보여 준다 */
       note: ''
     };
   }
@@ -1391,8 +1423,8 @@ function teamReport(p) {
     '</div>' +
     '<div class="banner">물량이 없더라도 반드시 아래 양식을 포함해 주세요 · <b>서포트는 완전 설치 시 카운트</b></div>' +
     '<label class="field"><span>작업내용</span>' +
-    '<textarea class="mono rep-input" rows="6" data-draft="content">' + esc(d.content) + '</textarea></label>' +
-    '<div class="hint">기본 양식이 미리 채워져 있어요. 수량(P / EA)만 고쳐 주세요.</div>' +
+    '<textarea class="mono rep-input" rows="6" data-draft="content" placeholder="예) RD 용접 FINAL 0P&#10;RD 서포트 0EA">' + esc(d.content) + '</textarea></label>' +
+    '<div class="hint">예시처럼 작업 내용과 수량(P / EA)을 적어 주세요. 글자를 쓰면 예시는 사라집니다.</div>' +
     '<label class="field"><span>특이사항</span>' +
     '<textarea rows="2" id="repNote" data-draft="note" placeholder="예)10:00~11:00정기교육으로 출문">' + esc(d.note || '') + '</textarea></label>' +
     '<div class="hint">교육 · 시험 · 자재 지연 등 전달할 내용을 적어 주세요. 없으면 비워 두셔도 됩니다.</div>' +
@@ -2303,13 +2335,13 @@ function adminTodayBody() {
 
   var filters = [['all', '전체']].concat(state.teams.map(function (t) { return [t.id, t.name]; }));
   var rp = resignedPeople();
-  var hasNone = activePeople().filter(function (p) { return !p.teamId; }).length > 0;
+  var hasNone = activePeople().filter(function (p) { return teamKeyOf(p) === 'none'; }).length > 0;
   if (hasNone) { filters.push(['none', '미배정']); }
-  var f = state.ui.adminTeamFilter || 'all';
+  var f = adminTeamSel();   /* v45 — 여러 조 동시 선택 ([] = 전체) */
   var rsel = dashRoleSel();
   var tOpen = !!state.ui.teamMenu;
   /* 팀 칩을 한 줄에 늘어놓지 않고 [전체 ▾] 드롭다운 하나로 (2026-11-27 요청) */
-  var teamBtn = '<button class="fchip fteam' + (f !== 'all' ? ' on' : '') + '" data-act="adminTeamOpen" aria-expanded="' +
+  var teamBtn = '<button class="fchip fteam' + (f.length ? ' on' : '') + '" data-act="adminTeamOpen" aria-expanded="' +
     (tOpen ? 'true' : 'false') + '" aria-label="조 선택">' +
     '<span class="ft-lab">' + esc(teamFilterLabel(f)) + '</span> <i>' + (tOpen ? '▴' : '▾') + '</i></button>';
   var roleBtn = '<button class="fchip ffilter' + (rsel.length ? ' on' : '') + '" data-act="dashRoleOpen" aria-expanded="' +
@@ -2430,10 +2462,9 @@ function adminTodayBody() {
 }
 
 function adminPeopleList() {
-  var f = state.ui.adminTeamFilter || 'all';
+  var sel = adminTeamSel();
   var list = activePeople();
-  if (f === 'none') { list = list.filter(function (p) { return !p.teamId; }); }
-  else if (f !== 'all') { list = list.filter(function (p) { return p.teamId === f; }); }
+  if (sel.length) { list = list.filter(function (p) { return sel.indexOf(teamKeyOf(p)) >= 0; }); }
   list = dashRoleFilterList(list);
   /* 정렬 : 관리자 → 팀장(관리자 제외) → 용접공 → 배관공 → 그 외 · 각 그룹 안은 가나다순 */
   return list.sort(function (a, b) {
@@ -2471,26 +2502,42 @@ function dashSortRank(p) {
   if ((p.job || '') === '배관공') { return 3; }
   return 4;
 }
+/* 인원별 출퇴근 : 조 필터 — 여러 조를 함께 고를 수 있다 (v45)
+   [] = 전체 · ['none'] = 미배정 · ['t1','t2'] = 그 조들만 합쳐서 */
+function adminTeamSel() {
+  var v = state.ui.adminTeamFilter;
+  if (Array.isArray(v)) { return v.filter(Boolean); }
+  return (!v || v === 'all') ? [] : [v];
+}
+function teamKeyOf(p) {
+  return (p && p.teamId && teamById(p.teamId)) ? p.teamId : 'none';
+}
 /* 조 선택 라벨 — [전체 ▾] 버튼에 표시 */
 function teamFilterLabel(f) {
-  if (!f || f === 'all') { return '전체'; }
-  if (f === 'none') { return '미배정'; }
-  var t = teamById(f);
-  return t ? t.name : '전체';
+  var sel = Array.isArray(f) ? f.filter(Boolean) : (!f || f === 'all' ? [] : [f]);
+  if (!sel.length) { return '전체'; }
+  var nm = sel.map(function (k) {
+    if (k === 'none') { return '미배정'; }
+    var t = teamById(k);
+    return t ? t.name : '미배정';
+  });
+  return sel.length === 1 ? nm[0] : nm[0] + ' 외 ' + (sel.length - 1);
 }
-/* [전체 ▾] 드롭다운 패널 — 실제 등록된 조 목록 (인원 수 포함) */
+/* [전체 ▾] 드롭다운 패널 — 실제 등록된 조 목록 (인원 수 포함) · 여러 개 토글 */
 function teamMenuHTML(filters, f) {
+  var sel = Array.isArray(f) ? f.filter(Boolean) : (!f || f === 'all' ? [] : [f]);
   return '<div class="cert-panel team-menu" data-teammenu="1">' +
     filters.map(function (x) {
       var n = x[0] === 'all' ? activePeople().length
-        : x[0] === 'none' ? activePeople().filter(function (p) { return !p.teamId || !teamById(p.teamId); }).length
+        : x[0] === 'none' ? activePeople().filter(function (p) { return teamKeyOf(p) === 'none'; }).length
           : teamMembers(x[0]).length;
-      var on = (f || 'all') === x[0];
+      var on = x[0] === 'all' ? !sel.length : sel.indexOf(x[0]) >= 0;
       return '<button class="cert-opt' + (on ? ' on' : '') + '" data-act="adminFilter" data-f="' + x[0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
-        esc(x[1]) + ' <b>' + n + '명</b></button>';
+        (on && x[0] !== 'all' ? '✓ ' : '') + esc(x[1]) + ' <b>' + n + '명</b></button>';
     }).join('') +
+    (sel.length ? '<button class="cert-opt all" data-act="adminFilter">전체 해제</button>' : '') +
     '</div>' +
-    '<div class="cert-hint">조를 고르면 그 조 인원만 보입니다 · 이름 검색·☑ 필터와 함께 적용됩니다</div>';
+    '<div class="cert-hint">조를 여러 개 함께 고를 수 있어요 · 다시 누르면 해제 · 이름 검색·☑ 필터와 함께 적용됩니다</div>';
 }
 
 function dashRolePanelHTML() {
