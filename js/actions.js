@@ -3090,6 +3090,12 @@ var ACTIONS = {
     var noteVal = noteEl ? noteEl.value.trim() : (d.note || '');
     var contentEl = $('[data-draft="content"]');
     var contentVal = contentEl ? contentEl.value : d.content;
+    /* 작업내용 빈칸 제출 막기 (v46) */
+    if (!String(contentVal == null ? '' : contentVal).trim()) {
+      toast('작업내용을 적어 주세요.');
+      if (contentEl) { try { contentEl.focus(); } catch (e) { /* noop */ } }
+      return;
+    }
     var editingId = d.editingId || null;
     var orig = editingId ? state.reports.filter(function (r) { return r.id === editingId; })[0] : null;
     var names = ids.map(function (id) { var q = personById(id); return q ? q.name : ''; }).filter(Boolean);
