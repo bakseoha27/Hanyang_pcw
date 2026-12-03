@@ -685,6 +685,26 @@ function resFilePicked(input) {
    · 저장은 Supabase resource_categories → 모든 기기(기술인 화면 포함)에 같이 반영 */
 var RES_ICONS = ['📐', '📄', '📌', '📁', '🗂', '📋', '🛠', '🔧', '📊', '📷', '⚠️', '🖼'];
 var resCatEditKey = '';
+var resTitleEditId = '';
+
+/* ---------------- 📚 자료 이름(제목) 변경 (v44 · 2026-12-03) ----------------
+   · 자료 카드를 0.48초 꾹 누르면 이름 변경 모달 (관리자 · 팀장만)
+   · 제목만 바뀌고 파일 · 분류 · 설명은 그대로 (site_resources.title PATCH) */
+function openResTitleEdit(id) {
+  if (!canManageResources()) { toast('관리자·팀장만 자료 이름을 바꿀 수 있습니다.'); return; }
+  var r = state.resources.filter(function (x) { return x.id === id; })[0];
+  if (!r) { toast('그 자료를 찾지 못했어요 · 새로고침 후 다시 시도해 주세요.'); return; }
+  resTitleEditId = id;
+  var body = '<div class="muted" style="margin:-4px 0 10px">자료 이름(제목)만 바뀌고 <b>파일 · 분류 · 설명</b>은 그대로 남습니다.</div>' +
+    '<label class="field"><span>자료 이름</span><input id="rt_title" maxlength="80" value="' + esc(r.title) + '" placeholder="예) P5 4F 배관 도면 (Rev.3)"></label>' +
+    (r.fileName ? '<div class="hint">파일 <b>' + esc(r.fileName) + '</b> 은(는) 그대로입니다.</div>' : '') +
+    '<div class="hint">저장하면 기술인 <b>자료</b> 탭에도 바로 반영됩니다.</div>';
+  openSheet('📚 자료 이름 변경', body,
+    '<button class="btn btn-ghost" data-act="closeSheet">취소</button>' +
+    '<button class="btn btn-primary" data-act="resTitleSave" data-id="' + esc(r.id) + '">저장</button>');
+  var el = document.getElementById('rt_title');
+  if (el) { try { el.focus(); el.select(); } catch (e) { /* noop */ } }
+}
 
 function openResCatEdit(key) {
   if (!canManageResources()) { toast('관리자·팀장만 분류를 바꿀 수 있습니다.'); return; }
@@ -3264,6 +3284,22 @@ var ACTIONS = {
     toast('<b>' + esc(label) + '</b> 분류를 삭제했어요' + (used.length ? ' · 자료 ' + used.length + '건은 옮겨 두었습니다' : ''));
   },
   resOpen: function (el) { openResource(el.getAttribute('data-id')); },
+  /* 꾹 누른 자료 카드의 이름(제목) 저장 (v44) */
+  resTitleSave: function (el) {
+    if (!canManageResources()) { toast('관리자·팀장만 자료 이름을 바꿀 수 있습니다.'); return; }
+    var id = el.getAttribute('data-id') || resTitleEditId;
+    var r = state.resources.filter(function (x) { return x.id === id; })[0];
+    if (!r) { closeSheet(); toast('그 자료를 찾지 못했어요 · 새로고침 후 다시 시도해 주세요.'); return; }
+    var title = (($('#rt_title') ? $('#rt_title').value : '') || '').replace(/\s+/g, ' ').trim();
+    if (!title) { toast('자료 이름을 적어 주세요.'); return; }
+    if (title === r.title) { closeSheet(); return; }
+    var old = r.title;
+    r.title = title;
+    renameResourceDb(id, title);
+    closeSheet();
+    render();
+    toast('<b>' + esc(old) + '</b> → <b>' + esc(title) + '</b> 로 바꿨어요 · 기술인 화면에도 바로 반영됩니다');
+  },
   resNew: function () { openResourceNew(); },
   resSave: async function () {
     if (!canManageResources()) { toast('관리자·팀장만 자료를 올릴 수 있습니다.'); return; }
@@ -4504,19 +4540,26 @@ function ppeLpClear() {
   if (ppeLpTimer) { clearTimeout(ppeLpTimer); ppeLpTimer = null; }
 }
 
-/* 자료실 분류 칩 꾹 누르기 (0.48초) → 이름 · 아이콘 변경 (v41) */
+/* 자료실 꾹 누르기 (0.48초) — 분류 칩 → 이름·아이콘 변경 (v41) / 자료 카드 → 자료 이름 변경 (v44) */
 var resLpTimer = null, resLpFiredAt = 0, resLpX = 0, resLpY = 0;
+function resLpTarget(e) {
+  var t = e.target;
+  if (!t || !t.closest) { return null; }
+  return t.closest('.res-chip[data-res-lp]') || t.closest('.res-card[data-res-lp]');
+}
 function resLpBegin(e) {
-  var el = e.target && e.target.closest ? e.target.closest('.res-chip[data-res-lp]') : null;
+  var el = resLpTarget(e);
   if (!el) { return; }
   resLpClear();
   resLpX = e.clientX || 0; resLpY = e.clientY || 0;
   var key = el.getAttribute('data-cat');
+  var id = el.getAttribute('data-id');
+  var onCard = el.classList.contains('res-card');
   resLpTimer = setTimeout(function () {
     resLpTimer = null;
     resLpFiredAt = Date.now();
     if (navigator.vibrate) { try { navigator.vibrate(18); } catch (err) { /* noop */ } }
-    openResCatEdit(key);
+    if (onCard) { openResTitleEdit(id); } else { openResCatEdit(key); }
   }, 480);
 }
 function resLpMove(e) {
@@ -4538,6 +4581,11 @@ function onClick(e) {
   if (resLpFiredAt && Date.now() - resLpFiredAt < 800) {
     var rcEl = e.target.closest ? e.target.closest('.res-chips') : null;
     if (rcEl) { e.preventDefault(); return; }
+  }
+  /* 자료실 자료 카드를 꾹 누른 직후의 클릭은 자료 열기로 번지지 않게 한다 (v44) */
+  if (resLpFiredAt && Date.now() - resLpFiredAt < 800) {
+    var rcCard = e.target.closest ? e.target.closest('.res-card') : null;
+    if (rcCard) { e.preventDefault(); return; }
   }
   /* 인원 선택 체크박스는 상세 열기(data-act)로 번지지 않게 먼저 처리 */
   var tgt = e.target;
@@ -4716,10 +4764,10 @@ async function boot() {
   document.addEventListener('input', onInput);
   document.addEventListener('change', onChange);
   document.addEventListener('keydown', onKey);
-  /* 보호구 팀 필터 꾹 누르기 (v33) */
+  /* 보호구 팀 · 자료실 칩 · 자료 카드 꾹 누르기 (v33 · v41 · v44) */
   document.addEventListener('pointerdown', function (e) {
     if (!e.target || !e.target.closest) { return; }
-    if (e.target.closest('.res-chip[data-res-lp]')) { resLpBegin(e); return; }
+    resLpBegin(e);
     ppeLpBegin(e);
   }, true);
   document.addEventListener('pointermove', function (e) { ppeLpMove(e); resLpMove(e); }, true);
@@ -4729,7 +4777,7 @@ async function boot() {
     var t = e.touches && e.touches[0];
     if (!t) { return; }
     var ev = { target: e.target, clientX: t.clientX, clientY: t.clientY };
-    if (e.target && e.target.closest && e.target.closest('.res-chip[data-res-lp]')) { resLpBegin(ev); return; }
+    resLpBegin(ev);
     ppeLpBegin(ev);
   }, true);
   document.addEventListener('touchmove', function (e) {
@@ -4739,7 +4787,7 @@ async function boot() {
   document.addEventListener('touchend', function () { ppeLpClear(); resLpClear(); }, true);
   document.addEventListener('touchcancel', function () { ppeLpClear(); resLpClear(); }, true);
   document.addEventListener('contextmenu', function (e) {
-    if (e.target && e.target.closest && (e.target.closest('.ppe2-team[data-ppe-lp]') || e.target.closest('.res-chip[data-res-lp]'))) { e.preventDefault(); }
+    if (e.target && e.target.closest && (e.target.closest('.ppe2-team[data-ppe-lp]') || e.target.closest('.res-chip[data-res-lp]') || e.target.closest('.res-card[data-res-lp]'))) { e.preventDefault(); }
   }, true);
   setInterval(function () {
     var el = document.getElementById('liveClock');

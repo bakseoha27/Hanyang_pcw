@@ -1931,6 +1931,13 @@ function insertResourceDb(r) {
 function deleteResourceDb(id) {
   return apiWrite({ m: 'DELETE', path: '/rest/v1/site_resources?id=' + sbEq(id), label: '자료 삭제' });
 }
+/* 자료 이름(제목)만 변경 — 파일 · 분류 · 설명은 그대로 (2026-12-03 v44) */
+function renameResourceDb(id, title) {
+  return apiWrite({
+    m: 'PATCH', path: '/rest/v1/site_resources?id=' + sbEq(id), prefer: 'return=minimal',
+    label: '자료 이름 변경', body: { title: title }
+  });
+}
 function insertTeam(name) {
   var t = { id: uuid(), name: name, leaderId: null };
   apiWrite({ m: 'POST', path: '/rest/v1/teams', prefer: 'return=minimal', label: '조 만들기', body: { id: t.id, name: name } });

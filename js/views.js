@@ -1482,7 +1482,9 @@ function resPrevHTML(r) {
 }
 function resCardHTML(r, canEdit) {
   var c = resCat(r.category);
-  return '<div class="res-card" data-act="resOpen" data-id="' + r.id + '" data-name="' + esc(resSearchKey(r)) + '">' +
+  /* 자료 카드 — 관리자·팀장은 꾹 누르면 이름(제목) 변경 (v44) */
+  return '<div class="res-card" data-act="resOpen" data-id="' + r.id + '" data-name="' + esc(resSearchKey(r)) + '"' +
+    (canEdit ? ' data-res-lp="title" title="꾹 누르면 자료 이름 바꾸기"' : '') + '>' +
     resPrevHTML(r) +
     '<div class="rc-info">' +
     '<b class="rc-title">' + esc(r.title) + '</b>' +
@@ -1512,7 +1514,7 @@ function resourcesView() {
     }).join('') +
     (canEdit ? '<button class="res-chip res-chip-add" data-act="resCatAdd" aria-label="분류 추가">＋</button>' : '') +
     '</div>';
-  var catHint = canEdit ? '<div class="res-lp-hint">분류 칩을 <b>꾹 누르면</b> 이름 · 아이콘을 바꿀 수 있어요 · <b>＋</b> 로 분류 추가</div>' : '';
+  var catHint = canEdit ? '<div class="res-lp-hint">분류 칩을 <b>꾹 누르면</b> 이름 · 아이콘을 바꿀 수 있어요 · <b>＋</b> 로 분류 추가<br>자료 카드를 <b>꾹 누르면</b> 그 자료 이름(제목)을 바꿀 수 있어요</div>' : '';
   var rows = list.map(function (r) { return resCardHTML(r, canEdit); }).join('');
   var emptyMsg = all.length
     ? '이 분류에 올린 자료가 없습니다.'
