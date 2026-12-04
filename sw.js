@@ -1,8 +1,9 @@
 /* 한양 pcw팀 PWA 서비스워커 · 앱 껍데기만 캐시 (데이터는 항상 Supabase 에서) */
-var CACHE = 'pcw-site-v48';
+var CACHE = 'pcw-site-v49';
 var ASSETS = [
   './',
   './index.html',
+  './install.html',
   './style.css',
   './js/api.js',
   './js/xlsx.full.min.js',
@@ -44,6 +45,9 @@ self.addEventListener('fetch', function (e) {
   var url;
   try { url = new URL(req.url); } catch (err) { return; }
   if (url.origin !== location.origin) { return; }   /* Supabase 요청은 서비스워커가 건드리지 않음 */
+
+  /* 설치 파일(APK)은 캐시하지 않고 항상 네트워크에서 새로 받게 */
+  if (/\.apk$/i.test(url.pathname)) { return; }
 
   /* 화면(HTML)은 네트워크 우선 → 최신 앱이 뜨게 */
   if (req.mode === 'navigate') {
