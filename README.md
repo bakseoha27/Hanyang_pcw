@@ -5,6 +5,8 @@
 | 항목 | 주소 |
 |---|---|
 | 웹앱 | https://bakseoha27.github.io/Hanyang_pcw/ |
+| 설치 안내 페이지(새) | https://bakseoha27.github.io/Hanyang_pcw/install.html |
+| APK 직접 다운로드 | https://bakseoha27.github.io/Hanyang_pcw/hanyang-pcw.apk |
 | 설치 안내(다운로드) 페이지 | https://bakseoha27.github.io/Hanyang_pcw/download/ |
 | 최신 APK (항상 같은 주소) | https://github.com/bakseoha27/Hanyang_pcw/releases/latest/download/hanyang-pcw.apk |
 
@@ -12,6 +14,8 @@
 
 ```
 /                     웹앱 (index.html · style.css · js/ · manifest.json · sw.js · 아이콘)
+/install.html          설치 안내 페이지 — 안드로이드 APK · 아이폰 홈 화면 추가 (기기 자동 감지)
+/hanyang-pcw.apk       설치용 APK (dist/hanyang-pcw.apk 와 같은 파일)
 /download/            설치 안내 페이지 — 안드로이드 자동 다운로드 / 아이폰 웹앱 안내
 /android/             안드로이드 WebView 껍데기 앱 (Gradle 프로젝트)
 /.github/workflows/   APK 자동 빌드·배포 (build-apk.yml)
@@ -502,3 +506,27 @@ v45에서 [작업내용] 기본값이 빈칸 + 회색 placeholder가 되면서 �
   - 중간 1건 실패(모의 400) → 그 건만 빠지고 나머지 계속 · 실패 안내 토스트
   - 콘솔/페이지 오류 0 · 390px 가로 넘침 0
 - DB 쓰기는 전부 브라우저 mock — 실DB 0건, 스키마 변경 없음. 캡처 `projects/site-manager/tests/shots/v48_live_res_queue.png`.
+
+## 📲 설치 안내 페이지 · APK 직접 다운로드 (2026-12-04 · pcw-site-v49)
+
+스토어 승인 전에도 **링크 하나로** 기술인·반장님이 직접 설치할 수 있게 했습니다.
+안드로이드는 APK 파일을 내려받아 설치, 아이폰은 Safari에서 홈 화면에 추가.
+
+### 무엇이 바뀌었나
+- `install.html` — 흰 바탕 · 둥근 카드 · 큰 버튼. 접속 기기(안드로이드/iOS)를 UA로 자동 감지해
+  **해당 기기 카드를 맨 위로 올리고 파란 테두리 + `내 기기` 배지**로 강조하며, 두 기기 안내를 모두 그대로 보여 줍니다.
+  - 안드로이드 : `📥 안드로이드 앱(APK) 다운로드` → `href="./hanyang-pcw.apk"` · `download="한양pcw팀.apk"` (저장 이름이 `한양pcw팀.apk`) → 3단계(받기 → `무시하고 설치`/`출처를 알 수 없는 앱 허용` 켜고 `설치` → 바탕화면 `한양 pcw팀` 실행).
+  - 아이폰 : `아이폰은 별도 파일 없이 10초면 홈 화면에 앱처럼 설치돼요` + `🧭 한양 pcw팀 바로 열기`(`./`) → 3단계(Safari로 열기 → 아래 `공유(□↑)` → `홈 화면에 추가` → 오른쪽 위 `추가`).
+  - 카톡·인스타 인앱 브라우저면 먼저 안내 — 안드로이드 `오른쪽 위 ⋮ → 다른 브라우저로 열기`, 아이폰 `오른쪽 아래 공유/⋯ → Safari로 열기`(아이폰 카드 맨 위, 상단 중복 안내는 숨김).
+  - 하단 `이미 설치됐나요? 웹으로 바로 열기 →`(`./`) · 설치 문의 안내.
+- `hanyang-pcw.apk` — `dist/hanyang-pcw.apk`(2,165,829 bytes · SHA-256 `f41e3448…72230`, `latest` 릴리스 자산과 같은 해시)를 저장소 루트에 올려
+  `https://bakseoha27.github.io/Hanyang_pcw/hanyang-pcw.apk` 에서 200으로 바로 받게 했습니다. 같은 서명 키라 기존 설치 위에 덮어설치됩니다.
+- `sw.js` — `.apk` 요청은 캐시를 가로채지 않고 네트워크로 바로(`/\\.apk$/` 이면 fetch 핸들러에서 return) · `./install.html` 캐시 목록 추가 · 캐시 `pcw-site-v48` → **`pcw-site-v49`**.
+
+### 검증 (2026-12-04)
+- 라이브(GitHub Pages) — `install.html` 200 / `hanyang-pcw.apk` 200, `content-length: 2165829`, `content-type: application/vnd.android.package-archive`,
+  내려받은 파일 SHA-256 이 릴리스 자산과 동일.
+- Playwright 390px (`tests/e2e33_v49_install.py`) — 안드로이드 · 아이폰 · 카톡 아이폰 · 카톡 안드로이드 · PC UA 5종:
+  가로 넘침 0 · 콘솔 오류 0 · 페이지 오류 0, UA별로 `내 기기` 카드가 맨 위·강조, 버튼 `href`/`download` 값 정상.
+- 실제 버튼 클릭 — 안드로이드: `한양pcw팀.apk` 2,165,829 bytes 로 저장됨 / 아이폰: `https://bakseoha27.github.io/Hanyang_pcw/` 앱 화면이 열림.
+- 캡처 `projects/site-manager/tests/shots/v49_live_install.png` (안드로이드·아이폰 나란히), `v49_live_install_android.png`, `v49_live_install_iphone.png`.
