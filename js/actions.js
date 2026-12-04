@@ -670,6 +670,11 @@ function resObjectPath(cat, file) {
   var rnd = Math.random().toString(36).replace(/[^a-z0-9]/g, '').slice(0, 6) || 'x';
   return cat + '/' + todayKey().replace(/-/g, '') + '_' + t + '_' + rnd + ext;
 }
+/* 파일명에서 확장자를 뗀 제목 (v47 · 2026-12-04) — 최대 80자, 비면 원래 파일명 */
+function resTitleFromFile(f) {
+  var nm = (f && f.name) || '';
+  return (nm.replace(/\.[^/.]+$/, '') || nm).slice(0, 80);
+}
 function resFilePicked(input) {
   var f = input.files && input.files[0];
   var box = document.getElementById('rs_file_name');
@@ -677,6 +682,11 @@ function resFilePicked(input) {
     box.innerHTML = f
       ? '선택한 파일 · <b>' + esc(f.name) + '</b> (' + resSizeText(f.size) + ')'
       : '파일 없이 제목 · 설명만 올려도 됩니다.';
+  }
+  /* 제목이 비어 있으면 파일명으로 자동 입력 (직접 적어 둔 제목은 건드리지 않음) */
+  var titleEl = document.getElementById('rs_title');
+  if (f && titleEl && !titleEl.value.trim()) {
+    titleEl.value = resTitleFromFile(f);
   }
 }
 /* ---------------- 📚 자료실 분류 이름 변경 · 추가 (v41 · 2026-12-02) ----------------
@@ -3349,6 +3359,12 @@ var ACTIONS = {
     var desc = ($('#rs_desc') ? $('#rs_desc').value : '').trim();
     var input = document.getElementById('rs_file');
     var file = (input && input.files && input.files[0]) || null;
+    /* 제목을 비우고 파일만 골랐으면 파일명을 제목으로 (v47) */
+    if (!title && file) {
+      title = resTitleFromFile(file);
+      var tEl = document.getElementById('rs_title');
+      if (tEl && !tEl.value.trim()) { tEl.value = title; }
+    }
     if (!title) { toast('자료 제목을 적어 주세요.'); return; }
     if (file && file.size > 50 * 1024 * 1024) {
       toast('파일은 50MB 이하만 올릴 수 있어요.<br>(' + (file.size / 1024 / 1024).toFixed(1) + 'MB)');
