@@ -1525,6 +1525,21 @@ function resCardHTML(r, canEdit) {
     '<span class="rc-date">' + (r.fileName ? '· ' : '') + esc(shortDate(r.addedAt)) + ' 등록</span></span>' +
     '</div></div>';
 }
+/* 업로드 진행 표시 (v48) — actions.js 의 resUploading · resActive · resQueue 를 읽는다 */
+function resProgressHTML() {
+  var busy = (typeof resUploading !== 'undefined') && resUploading;
+  var q = (typeof resQueue !== 'undefined' && resQueue) ? resQueue.length : 0;
+  if (!busy && !q) { return ''; }
+  var parts = [];
+  if (busy) { parts.push('올리는 중 1건'); }
+  if (q) { parts.push('대기 ' + q + '건'); }
+  var now = (typeof resActive !== 'undefined' && resActive && resActive.title) ? resActive.title : '';
+  return '<div class="res-queue">' +
+    '<div class="rq-row"><span class="rq-ic">📤</span><b>' + esc(parts.join(' · ')) + '</b></div>' +
+    '<div class="rq-sub"' + (now ? '' : ' style="margin-top:3px"') + '>' +
+    (now ? '<b class="rq-now">' + esc(now) + '</b> · ' : '') +
+    (q ? '앞 파일이 끝나면 자동으로 이어서 올라가요' : '끝나면 목록에 바로 반영돼요') + '</div></div>';
+}
 function resourcesView() {
   var canEdit = canManageResources();
   var cat = state.ui.resCat || 'all';
@@ -1556,7 +1571,7 @@ function resourcesView() {
     '<div class="muted">' + esc(resCatNames()) + '를 바로 보고 찾을 수 있어요</div></div>' +
     '<span class="muted" data-count="resources">' + all.length + '건</span></div>' +
     nameSearchHTML('resources', '자료명 · 내용 검색...') +
-    chips + catHint +
+    chips + catHint + resProgressHTML() +
     (canEdit ? '<button class="btn btn-line sm block res-add" data-act="resNew">＋ 자료 올리기</button>' : '') +
     '<div class="res-list" data-list="resources">' +
     (rows || '<div class="empty res-empty"><span class="e-ic">📚</span>' + emptyMsg + '</div>') +

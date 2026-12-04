@@ -660,8 +660,100 @@ function openReportEdit(id) {
 }
 
 /* ---------------- 📚 자료실 (v40) ---------------- */
-var resUploading = false;
+var resUploading = false;   /* 지금 Storage 업로드 · DB 등록이 진행 중인가 */
+var resActive = null;       /* 지금 올리는 중인 대기열 항목 */
+var resQueue = [];          /* 업로드 대기열 (v48 · 2026-12-04) — 먼저 넣은 것이 먼저 올라간다 */
+var resBatchSeq = 0;
+var RES_MAX_BYTES = 50 * 1024 * 1024;   /* 파일 1개 50MB 제한 */
 var resPdfOpen = false;
+
+/* 대기열이 바뀌면 자료실 화면의 진행 표시(올리는 중 · 대기 N건)를 다시 그린다 */
+function resQueueSafeRender() {
+  try { if (state && state.ready && me()) { render(); } } catch (e) { /* 화면 갱신 실패가 업로드를 막지는 않는다 */ }
+}
+/* 여러 파일 + 직접 적은 제목 → '제목 - 파일명' (80자 안) */
+function resJoinTitle(base, nm) {
+  var suffix = nm ? ' - ' + nm : '';
+  var room = 80 - suffix.length;
+  if (room < 1) { return (base || nm || '').slice(0, 80); }
+  return base.slice(0, room) + suffix;
+}
+/* 한 건을 state 목록에 넣는다 — 한 번에 여러 개를 올렸으면 고른 순서대로 남도록 앞 항목 뒤에 붙인다 */
+function resInsertState(r, it) {
+  var at = -1;
+  if (it && it.afterId) {
+    for (var i = 0; i < state.resources.length; i++) {
+      if (state.resources[i].id === it.afterId) { at = i; break; }
+    }
+  }
+  if (at >= 0) { state.resources.splice(at + 1, 0, r); }
+  else { state.resources.unshift(r); }
+  /* 같은 묶음의 다음 항목이 이 자료 바로 뒤에 오도록 */
+  if (it && it.batch) {
+    for (var j = 0; j < resQueue.length; j++) {
+      if (resQueue[j].batch === it.batch && !resQueue[j].afterId) { resQueue[j].afterId = r.id; break; }
+    }
+  }
+}
+/* 대기열 한 건 처리 — Storage 업로드 → site_resources 등록 → 목록 반영. 실패해도 다음 항목은 계속 간다 */
+async function resQueueUploadOne(it) {
+  var p = me();
+  var r = {
+    id: uuid(), title: it.title, category: it.category || 'info', description: it.description || '',
+    fileName: '', fileType: '', fileSize: 0, by: p ? p.name : '', addedAt: todayKey()
+  };
+  try {
+    if (it.file) {
+      var f = it.file;
+      var path = resObjectPath(r.category, f);
+      var up = await withTimeout(
+        storageUpload(path, f, f.type || 'application/octet-stream', RESOURCE_BUCKET), 90000,
+        '업로드가 90초 안에 끝나지 않았어요. 전화·와이파이 상태를 확인하고 다시 시도해 주세요.');
+      if (!up || !up.ok) {
+        var why = up ? String(up.error || ('HTTP ' + up.status)) : '알 수 없는 오류';
+        toast('자료 업로드에 실패했어요 · <b>' + esc(it.title) + '</b><br><b>' + esc(why) + '</b>' +
+          (resQueue.length ? '<br>대기 ' + resQueue.length + '건은 계속 올라갑니다' : ''));
+        return;
+      }
+      r.path = path;
+      r.url = storagePublicUrl(path, RESOURCE_BUCKET);
+      r.fileName = f.name;
+      r.fileType = f.type || '';
+      r.fileSize = f.size;
+    }
+    resInsertState(r, it);
+    insertResourceDb(r);
+    state.ui.resCat = r.category;
+    var wait = resQueue.length;
+    toast('자료 등록 완료 · <b>' + esc(r.title) + '</b><br>' + resCat(r.category).label + '에 올렸어요' +
+      (wait ? ' · 대기 ' + wait + '건 이어서 올라갑니다' : ''));
+  } catch (e) {
+    toast('자료 업로드에 실패했어요 · <b>' + esc(it.title) + '</b><br>' + esc((e && e.message) || '알 수 없는 오류') +
+      (resQueue.length ? '<br>대기 ' + resQueue.length + '건은 계속 올라갑니다' : ''));
+  }
+}
+/* 순차 처리 워커 — 지금 올리는 파일이 없으면 대기열의 첫 항목을 꺼내 올리고, 끝나면 다음 항목을 이어서 올린다 */
+function resQueuePump() {
+  if (resUploading) { return; }
+  var it = resQueue.shift();
+  if (!it) { resActive = null; resQueueSafeRender(); return; }
+  resUploading = true;
+  resActive = it;
+  var wait = resQueue.length;
+  if (it.file) {
+    toast('자료 업로드 중… (' + (it.file.size / 1024 / 1024).toFixed(1) + 'MB)<br><b>' + esc(it.file.name) + '</b>' +
+      (wait ? '<br>대기 ' + wait + '건 · 끝나면 자동으로 이어서 올라가요' : ''));
+  } else {
+    toast('자료를 등록하는 중…<br><b>' + esc(it.title) + '</b>' + (wait ? '<br>대기 ' + wait + '건' : ''));
+  }
+  resQueueSafeRender();
+  resQueueUploadOne(it).then(function () {
+    resUploading = false;
+    resActive = null;
+    resQueueSafeRender();
+    setTimeout(resQueuePump, 0);   /* 다음 대기 항목 이어서 */
+  });
+}
 
 function resObjectPath(cat, file) {
   var m = /\.([a-zA-Z0-9]{1,8})$/.exec(file.name || '');
@@ -676,17 +768,29 @@ function resTitleFromFile(f) {
   return (nm.replace(/\.[^/.]+$/, '') || nm).slice(0, 80);
 }
 function resFilePicked(input) {
-  var f = input.files && input.files[0];
-  var box = document.getElementById('rs_file_name');
-  if (box) {
-    box.innerHTML = f
-      ? '선택한 파일 · <b>' + esc(f.name) + '</b> (' + resSizeText(f.size) + ')'
-      : '파일 없이 제목 · 설명만 올려도 됩니다.';
+  var files = [];
+  if (input && input.files) {
+    for (var i = 0; i < input.files.length; i++) { files.push(input.files[i]); }
   }
-  /* 제목이 비어 있으면 파일명으로 자동 입력 (직접 적어 둔 제목은 건드리지 않음) */
+  var box = document.getElementById('rs_file_name');
   var titleEl = document.getElementById('rs_title');
-  if (f && titleEl && !titleEl.value.trim()) {
-    titleEl.value = resTitleFromFile(f);
+  if (!files.length) {
+    if (box) { box.innerHTML = '파일 없이 제목 · 설명만 올려도 됩니다.'; }
+    return;
+  }
+  if (files.length === 1) {
+    var f = files[0];
+    if (box) { box.innerHTML = '선택한 파일 · <b>' + esc(f.name) + '</b> (' + resSizeText(f.size) + ')'; }
+    /* 제목이 비어 있으면 파일명으로 자동 입력 (직접 적어 둔 제목은 건드리지 않음) */
+    if (titleEl && !titleEl.value.trim()) { titleEl.value = resTitleFromFile(f); }
+    return;
+  }
+  /* 여러 개 — 한 번에 대기열에 담아 차례로 올린다 (v48) */
+  var total = 0;
+  files.forEach(function (x) { total += x.size; });
+  if (box) {
+    box.innerHTML = '선택한 파일 <b>' + files.length + '개</b> · ' + esc(files[0].name) + ' 외 (' + (files.length - 1) + ')건 (총 ' +
+      resSizeText(total) + ')<br>제목을 비우면 <b>파일명이 각각 제목</b>이 되고, 적어 두면 <b>제목 - 파일명</b>으로 들어가요';
   }
 }
 /* ---------------- 📚 자료실 분류 이름 변경 · 추가 (v41 · 2026-12-02) ----------------
@@ -752,8 +856,8 @@ function openResourceNew() {
       return '<option value="' + esc(c.key) + '"' + (c.key === cur ? ' selected' : '') + '>' + esc(c.ic) + ' ' + esc(c.label) + '</option>';
     }).join('') + '</select></label>' +
     '<label class="field"><span>설명 · 메모</span><textarea id="rs_desc" rows="3" placeholder="예) A-B 49-50 구간 · 3층 전체 배관"></textarea></label>' +
-    '<label class="upload-box res-pick"><input type="file" id="rs_file" class="res-in" accept="application/pdf,image/*,.pdf,.png,.jpg,.jpeg,.heic,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.dwg" hidden>' +
-    '<span class="ub-ic">＋</span><span class="ub-tx">파일 선택 · PDF · 이미지 · 문서 (50MB)</span></label>' +
+    '<label class="upload-box res-pick"><input type="file" id="rs_file" class="res-in" multiple accept="application/pdf,image/*,.pdf,.png,.jpg,.jpeg,.heic,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.dwg" hidden>' +
+    '<span class="ub-ic">＋</span><span class="ub-tx">파일 선택 · PDF · 이미지 · 문서 (50MB) · 여러 개 가능</span></label>' +
     '<div class="hint" id="rs_file_name">파일 없이 제목 · 설명만 올려도 됩니다.</div>';
   openSheet('📚 자료 올리기', body,
     '<button class="btn btn-ghost" data-act="closeSheet">취소</button>' +
@@ -3351,61 +3455,67 @@ var ACTIONS = {
     toast('<b>' + esc(old) + '</b> → <b>' + esc(title) + '</b> 로 바꿨어요 · 기술인 화면에도 바로 반영됩니다');
   },
   resNew: function () { openResourceNew(); },
-  resSave: async function () {
+  resSave: function () {
     if (!canManageResources()) { toast('관리자·팀장만 자료를 올릴 수 있습니다.'); return; }
-    if (resUploading) { toast('다른 자료를 올리는 중입니다.<br>잠시만 기다려 주세요.'); return; }
-    var title = ($('#rs_title') ? $('#rs_title').value : '').trim();
+    var typed = ($('#rs_title') ? $('#rs_title').value : '').replace(/\s+/g, ' ').trim();
     var cat = ($('#rs_cat') ? $('#rs_cat').value : 'info');
     var desc = ($('#rs_desc') ? $('#rs_desc').value : '').trim();
     var input = document.getElementById('rs_file');
-    var file = (input && input.files && input.files[0]) || null;
-    /* 제목을 비우고 파일만 골랐으면 파일명을 제목으로 (v47) */
-    if (!title && file) {
-      title = resTitleFromFile(file);
-      var tEl = document.getElementById('rs_title');
-      if (tEl && !tEl.value.trim()) { tEl.value = title; }
+    var files = [];
+    if (input && input.files) {
+      for (var i = 0; i < input.files.length; i++) { files.push(input.files[i]); }
     }
-    if (!title) { toast('자료 제목을 적어 주세요.'); return; }
-    if (file && file.size > 50 * 1024 * 1024) {
-      toast('파일은 50MB 이하만 올릴 수 있어요.<br>(' + (file.size / 1024 / 1024).toFixed(1) + 'MB)');
+    if (!files.length && !typed) { toast('자료 제목을 적어 주세요.'); return; }
+    /* 50MB 넘는 파일은 빼고 나머지만 대기열에 담는다 (v48) */
+    var over = [];
+    var ok = [];
+    files.forEach(function (f) { (f.size > RES_MAX_BYTES ? over : ok).push(f); });
+    var overNote = over.length
+      ? '50MB 넘는 파일 <b>' + over.length + '개</b>는 뺐어요<br>' +
+        esc(over.slice(0, 2).map(function (f) { return f.name; }).join(' · ')) + (over.length > 2 ? ' 외' : '')
+      : '';
+    if (files.length && !ok.length) { toast(overNote + '<br>50MB 이하 파일을 골라 주세요.'); return; }
+    if (overNote && !resUploading) { toast(overNote + (ok.length ? '<br>나머지 ' + ok.length + '개만 올립니다' : '')); }
+
+    var batch = ok.length > 1 ? ('b' + Date.now() + '_' + (++resBatchSeq)) : '';
+    var items = [];
+    if (!ok.length) {
+      /* 파일 없이 제목 · 설명만 */
+      items.push({ title: typed, category: cat, description: desc, file: null, batch: '', afterId: '' });
+    } else if (ok.length === 1) {
+      /* 한 개 — 제목을 비우고 파일만 골랐으면 파일명을 제목으로 (v47) */
+      var f1 = ok[0];
+      var t1 = typed;
+      if (!t1) {
+        t1 = resTitleFromFile(f1);
+        var tEl = document.getElementById('rs_title');
+        if (tEl && !tEl.value.trim()) { tEl.value = t1; }
+      }
+      items.push({ title: t1, category: cat, description: desc, file: f1, batch: '', afterId: '' });
+    } else {
+      /* 여러 개 — 제목이 비면 파일명이 각각 제목, 적어 두면 '제목 - 파일명' */
+      ok.forEach(function (f) {
+        var nm = resTitleFromFile(f);
+        items.push({
+          title: typed ? resJoinTitle(typed, nm) : nm,
+          category: cat, description: desc, file: f, batch: batch, afterId: ''
+        });
+      });
+    }
+
+    var wasBusy = resUploading;
+    items.forEach(function (it) { resQueue.push(it); });
+    closeSheet();
+    if (wasBusy) {
+      /* 앞 파일이 올라가는 중 — 막지 않고 대기열 뒤에 붙인다 */
+      toast('대기열에 추가했어요 (대기 ' + resQueue.length + '건) · 앞 파일 끝나면 자동으로 올라가요' +
+        (overNote ? '<br>' + overNote : ''));
+      resQueueSafeRender();
       return;
     }
-    var meNow = me();
-    var r = {
-      id: uuid(), title: title, category: cat, description: desc,
-      fileName: file ? file.name : '', fileType: file ? (file.type || '') : '',
-      fileSize: file ? file.size : 0, by: meNow ? meNow.name : '', addedAt: todayKey()
-    };
-    resUploading = true;
-    try {
-      if (file) {
-        var mb = (file.size / 1024 / 1024).toFixed(1);
-        toast('자료 업로드 중… (' + mb + 'MB)<br><b>' + esc(file.name) + '</b>');
-        var path = resObjectPath(cat, file);
-        var up = await withTimeout(
-          storageUpload(path, file, file.type || 'application/octet-stream', RESOURCE_BUCKET), 90000,
-          '업로드가 90초 안에 끝나지 않았어요. 전화·와이파이 상태를 확인하고 다시 시도해 주세요.');
-        if (!up || !up.ok) {
-          var why = up ? String(up.error || ('HTTP ' + up.status)) : '알 수 없는 오류';
-          toast('자료 업로드에 실패했어요.<br><b>' + esc(why) + '</b><br>잠시 후 다시 시도해 주세요.');
-          return;
-        }
-        r.path = path;
-        r.url = storagePublicUrl(path, RESOURCE_BUCKET);
-        r.fileType = file.type || '';
-        r.fileSize = file.size;
-      }
-      state.resources.unshift(r);
-      insertResourceDb(r);
-      state.ui.resCat = cat;
-      closeSheet();
-      render();
-      toast('자료 등록 완료 · <b>' + esc(r.title) + '</b><br>' + resCat(cat).label + '에 올렸어요');
-    } catch (e) {
-      toast('자료 업로드에 실패했어요.<br>' + esc((e && e.message) || '알 수 없는 오류'));
-    } finally {
-      resUploading = false;
-    }
+    /* 50MB 초과 안내를 읽을 수 있게 잠깐 뒤에 시작 (안내가 없으면 바로) */
+    if (overNote) { setTimeout(resQueuePump, 1400); }
+    else { resQueuePump(); }
   },
   resZoom: function (el) {
     var d = el.getAttribute('data-d');
