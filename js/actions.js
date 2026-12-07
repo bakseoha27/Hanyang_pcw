@@ -2579,6 +2579,7 @@ var ACTIONS = {
     if (!ids.length) { toast('공수를 넣을 인원을 선택해 주세요.<br>이름 왼쪽 체크박스를 눌러 주세요.'); return; }
 
     var val = $('#bulkGsSel') ? $('#bulkGsSel').value : 'p:07:00|17:00';
+    var sunNote = isHol(date) ? '<br>☀️ 이 날은 <b>일요일(휴일)</b>입니다. 기록이 없으면 자동 <b>0공수</b>이고, 여기서 넣는 건 <b>특근</b>으로 계산됩니다.' : '';
 
     /* 휴무(0공수) — leaves 에 등록해 공수표·집계 모두 0으로 */
     if (val === 'leave') {
@@ -2631,7 +2632,7 @@ var ACTIONS = {
     });
     bulkPending = { kind: 'att', ids: useIds, date: date, in: inHM, out: outHM, label: label, type: wtType };
     if (ow.length || leaveIds.length) {
-      var msg2 = '<b>' + useIds.length + '명</b>에게 ' + longDate(date) + ' <b>' + label + '</b>을 적용합니다.';
+      var msg2 = '<b>' + useIds.length + '명</b>에게 ' + longDate(date) + ' <b>' + label + '</b>을 적용합니다.' + sunNote;
       if (ow.length) { msg2 += '<br>이미 기록이 있는 <b>' + ow.length + '명</b>은 덮어씁니다.'; }
       if (leaveIds.length) { msg2 += '<br>휴무 신청이 있는 <b>' + leaveIds.length + '명</b>은 제외합니다.'; }
       confirmSheet('공수를 일괄 적용할까요?', msg2, '적용', 'bulkGsDo', '', false);

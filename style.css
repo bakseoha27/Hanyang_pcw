@@ -2066,3 +2066,28 @@ a.btn{text-decoration:none;}
 .rts-loc{flex:1 1 auto;min-width:0;font-size:11.5px;font-weight:800;color:#667085;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .rts-go{flex:0 0 auto;color:#C1C9D6;font-size:17px;font-weight:900;line-height:1;}
+
+/* =========================================================
+   ☀️ 일요일 = 휴일 · 전체 0공수 (v52 · 2026-12-07)
+   서하 님 "일욜은 우리 출근안해 자동 전체 0공수해줭"
+   ========================================================= */
+.badge.b-hol{background:#FFF6E5;color:#B54708;border:1px solid #FDE4B5;}
+.hc-holbar{margin:8px 0 2px;background:#FFF9EE;border:1px solid #FDE7C2;border-radius:10px;
+  padding:8px 10px;font-size:11.5px;font-weight:800;color:#8A5A16;letter-spacing:-.2px;line-height:1.5;}
+.hc-holbar b{color:#B54708;font-weight:900;}
+.stat-foot.hol-foot{background:#FFF9EE;color:#8A5A16;}
+.stat-foot.hol-foot b{color:#B54708;}
+.hm-day.hol{border-color:#FDE7C2;background:#FFFCF6;}
+.hm-c.hi-hol{background:#FFF3D9;color:#B54708;}
+.gs-table tr.gs-hol td{background:#FFFCF6;}
+.gs-table tr.gs-hol td.gs-name{background:#FFF8EC;}
+.gs-hol-b{display:inline-block;margin-left:3px;font-style:normal;font-size:9px;font-weight:900;
+  color:#B54708;background:#FFF0D2;border-radius:5px;padding:1px 4px;letter-spacing:-.2px;}
+.mgc.hol{background:#FFFCF6;border-color:#FDE7C2;}
+.mgc-b.hol{background:#FFF0D2;color:#B54708;}
+.lg-d.hol{background:#FBDBA7;}
+.hol-today{text-align:center;padding:16px 8px 10px;background:#FFFBF3;border:1px solid #FDE7C2;border-radius:12px;}
+.hol-today-ic{font-size:26px;line-height:1;}
+.hol-today-t{margin-top:6px;font-size:15px;font-weight:900;color:#B54708;letter-spacing:-.3px;}
+.hol-today-s{margin-top:3px;font-size:12px;font-weight:800;color:#8A5A16;letter-spacing:-.2px;}
+.hol-today-s b{color:#B54708;font-weight:900;}

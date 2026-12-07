@@ -89,6 +89,11 @@ function addDays(k, n) {
 }
 function nowHM() { var p = kstParts(); return pad2(p.h) + ':' + pad2(p.mi); }
 function wd(k) { return BASE_WEEK[parseKey(k).getDay()]; }
+/* 일요일 = 휴일 (v52 · 2026-12-07 서하 님 "일욜은 우리 출근안해 자동 전체 0공수해줭")
+   일요일은 출근일이 아니므로 근태 기록이 없으면 전체 0공수(휴일)로 본다.
+   관리자가 그 일요일에 특근 출퇴근(또는 지원·외부샵장)을 직접 넣었으면 그 기록을 그대로 계산한다. */
+function isHol(k) { return parseKey(k || todayKey()).getDay() === 0; }
+function attWorked(a) { return !!(a && a.in); }   /* 그 날 실제 출근 기록이 있는지 (일요일 특근 판단) */
 function shortDate(k) { var p = String(k).split('-'); return parseInt(p[1], 10) + '.' + parseInt(p[2], 10); }
 function longDate(k) {
   var p = String(k).split('-');
@@ -165,7 +170,9 @@ function gongsuOf(a) {
 }
 function gongsuOn(p, k) {
   if (leaveOn(p, k)) { return 0; }
-  return gongsuOf((p.attendance || {})[k]);
+  var a = (p.attendance || {})[k];
+  if (isHol(k) && !attWorked(a)) { return 0; }   /* 일요일 기본 0공수 (특근 기록만 인정) */
+  return gongsuOf(a);
 }
 function gongsuMonth(p, mk) {
   var t = 0;
@@ -193,8 +200,7 @@ function monthDayKeys(mk) {
   for (var d = 1; d <= last; d++) {
     var k = y + '-' + pad2(m) + '-' + pad2(d);
     if (k > tk) { break; }
-    if (parseKey(k).getDay() === 0) { continue; }
-    out.push(k);
+    out.push(k);   /* 일요일도 한 줄로 남겨 '휴일 · 0공수'로 보여 준다 (v52) */
   }
   return out.reverse();
 }
@@ -1158,13 +1164,14 @@ function statusOf(p) {
   if (a && a.in && isFutureOut(a)) { return '출근'; }
   if (a && a.in && a.out) { return '퇴근'; }
   if (a && a.in) { return '근무중'; }
+  if (isHol(todayKey())) { return '휴일'; }   /* 일요일 · 출근일 아님 (v52) */
   return '미출근';
 }
 function statusBadge(p) {
   var s = statusOf(p);
   var cls = (s === '근무중' || s === '출근') ? 'b-work' : s === '퇴근' ? 'b-out' : s === '휴무' ? 'b-off2' :
     s === '퇴사' ? 'b-res' : s === '지원' ? 'b-sup' : s === '외부샵장' ? 'b-shop' :
-    s === '교육중' ? 'b-edu-ing' : 'b-none';
+    s === '교육중' ? 'b-edu-ing' : s === '휴일' ? 'b-hol' : 'b-none';
   return '<span class="badge ' + cls + '">' + s + '</span>';
 }
 function timeText(p) {
@@ -1174,7 +1181,7 @@ function timeText(p) {
   var a = todayAtt(p);
   var wt = (a && a.type) ? workTypeBadge(a.type) + ' ' : '';
   if (a && a.type === 'edu') { return wt + '<i>현장 출근 없음 · 0공수</i>'; }   /* 교육중 (v33) */
-  if (!a || !a.in) { return '출근 기록 없음'; }
+  if (!a || !a.in) { return isHol(todayKey()) ? '<i>휴일 · 0공수</i>' : '출근 기록 없음'; }
   if (!a.out) { return wt + '<b>' + a.in + '</b>' + edMark(a.inEdited) + ' 출근 · <i>미퇴근</i>'; }
   if (isFutureOut(a)) {
     return wt + '<b>' + a.in + '</b>' + edMark(a.inEdited) + ' 출근 · <i>' + a.out + ' 예정</i>' + edMark(a.outEdited);

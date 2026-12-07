@@ -1119,6 +1119,8 @@ function resignedWorkerView(p) {
 function workerHome(p) {
   var a = todayAtt(p);
   var edit = !!state.ui.timeEdit;
+  var hol = isHol(todayKey());        /* 일요일 = 휴일 · 0공수 (v52) */
+  var holWork = hol && attWorked(a);  /* 일요일 특근 기록이 있으면 그대로 보여 준다 */
 
   var attInner;
   if (edit) {
@@ -1132,6 +1134,15 @@ function workerHome(p) {
       '<button class="btn btn-primary" data-act="saveTimeEdit">시간 저장</button>' +
       '</div>' +
       '<div class="hint">늦게 찍었을 때 실제 시각으로 고쳐 주세요. 저장하면 관리자 <b>전체 현황</b> · <b>한달 공수표</b>에 <b>(수정됨)</b>으로 바로 반영됩니다.</div>';
+  } else if (hol && !holWork) {
+    attInner =
+      '<div class="hol-today">' +
+      '<div class="hol-today-ic">☀️</div>' +
+      '<div class="hol-today-t">일요일 · 휴일</div>' +
+      '<div class="hol-today-s">오늘은 출근일이 아니에요 · 공수 <b>0</b></div>' +
+      '</div>' +
+      '<button class="btn btn-line sm block" style="margin-top:9px" data-act="timeEditOpen">일요일 특근 기록이 있으면 직접 입력</button>' +
+      '<div class="hint">일요일은 근태 기록이 없으면 자동으로 <b>0공수</b>로 계산됩니다. 실제로 나와 일한 경우에만 특근 출퇴근을 넣으면 그 시간으로 공수가 계산됩니다.</div>';
   } else {
     attInner =
       '<div class="atttimes">' +
@@ -1145,6 +1156,7 @@ function workerHome(p) {
       '<button class="btn btn-out" data-act="clockOut"' + (a && a.in && !a.out ? '' : ' disabled') + '>퇴근하기</button>' +
       '</div>' +
       (a && a.in ? '<button class="btn btn-line sm block time-edit-btn" data-act="timeEditOpen">🕘 시간 수정' + (a.out ? ' · 출근 / 퇴근' : ' · 출근만 기록됨') + '</button>' : '') +
+      (holWork ? '<div class="wt-line">☀️ 일요일 <b>특근</b> 기록 · 이 시간으로 공수를 계산합니다</div>' : '') +
       '<button class="btn btn-line sm block" style="margin-top:8px" data-act="earlyLeaveOpen">🏃 조퇴 신청</button>' +
       (a && a.in && a.out ? '<div class="done-line">오늘 근무 완료 · ' + a.in + ' ~ ' + a.out + ' · ' + fmtGs(gongsuOf(a)) + '공수</div>' : '') +
       (a && a.in && !a.out ? '<div class="small-note">퇴근할 때 <b>퇴근하기</b>를 눌러 주세요. 누른 시각이 관리자 화면에 바로 표시됩니다.</div>' : '');
@@ -1975,15 +1987,18 @@ function adminGongsu() {
     '<th class="gs-day">계</th></tr>';
 
   var rows = days.map(function (k) {
-    var dsum = 0;
+    var hol = isHol(k);   /* 일요일 = 휴일 · 기본 0공수 (v52) */
+    var dsum = 0, worked = 0;
     var tds = mem.map(function (m) {
       var v = gongsuOn(m, k);
       var wt = attTypeOf(m, k);
       dsum += v;
+      if (v) { worked++; }
       return '<td class="gs-c' + (v ? ' on v' + String(v).replace('.', '') : '') + (wt ? ' wt-' + wt : '') +
         '" data-v="' + v + '"' + (wt ? ' title="' + workTypeLabel(wt) + '"' : '') + '>' + (v ? fmtGs(v) : '·') + '</td>';
     }).join('');
-    return '<tr><td class="gs-name">' + shortDate(k) + '<em>' + wd(k) + '</em></td>' + tds +
+    return '<tr' + (hol ? ' class="gs-hol"' : '') + '><td class="gs-name">' + shortDate(k) + '<em>' + wd(k) + '</em>' +
+      (hol ? '<span class="gs-hol-b">' + (worked ? '특근' : '휴일') + '</span>' : '') + '</td>' + tds +
       '<td class="gs-day">' + (dsum ? fmtGs(Math.round(dsum * 1000) / 1000) : '·') + '</td></tr>';
   }).join('');
 
@@ -2018,7 +2033,7 @@ function adminGongsu() {
     nav + filterHtml + nameSearchHTML('gongsu') +
     '<div data-list="gongsu">' + teamSummary + table +
     '<div class="empty q-empty hide">검색 결과가 없습니다.</div></div>' +
-    '<div class="hint">공수 기준 · 점심 11:00~13:00 제외 · 출근은 분이 있으면 다음 정각부터 · <b>8시간 이하 = 시간 × 0.125</b> · <b>8시간 초과 = 1.0 + (초과 × 0.25)</b> · 휴무·미출근 0<br>이름을 누르면 그 사람의 월 근태·공수 상세가 열립니다.</div>' +
+    '<div class="hint">공수 기준 · 점심 11:00~13:00 제외 · 출근은 분이 있으면 다음 정각부터 · <b>8시간 이하 = 시간 × 0.125</b> · <b>8시간 초과 = 1.0 + (초과 × 0.25)</b> · 휴무·미출근 0<br><b>일요일은 휴일</b>이라 기록이 없으면 전체 <b>0공수</b>입니다(특근으로 직접 넣은 출퇴근만 계산). 이름을 누르면 그 사람의 월 근태·공수 상세가 열립니다.</div>' +
     '</div>' + sumCard +
     '<div class="foot-note">날짜별 공수는 출퇴근 시각으로 자동 계산됩니다 · 시간을 수정하면 바로 다시 계산됩니다</div>';
 }
@@ -2165,14 +2180,16 @@ function adminHeadcountCard() {
   var res = resignedInCard(tk);
   var offs = hcOffList(ps, tk);
   var exOffs = hcOffList(hc.out.map(function (x) { return x.p; }), tk);
-  var outCnt = Math.max(0, ps.length - offs.length);
-  var hcNote = headcountOutNote(allPs, tk);
+  var hol = isHol(tk);   /* 일요일 = 휴일 · 전체 0공수 (v52) */
   var nIn = 0, nNone = 0;
   ps.forEach(function (p) {
     if (leaveOn(p, tk)) { return; }
     var a = (p.attendance || {})[tk];
-    if (a && a.in) { nIn++; } else { nNone++; }
+    if (a && a.in) { nIn++; }
+    else if (!hol) { nNone++; }
   });
+  var outCnt = hol ? nIn : Math.max(0, ps.length - offs.length);   /* 일요일 출력 = 특근 인원만 */
+  var hcNote = headcountOutNote(allPs, tk);
 
   var earlies = earlyListFor(tk);
   var earlyRows = earlies.length
@@ -2213,17 +2230,21 @@ function adminHeadcountCard() {
     '<div class="muted">' + wd(tk) + '요일' + (isToday ? ' · 오늘' : '') + '</div></div>' +
     '<button class="hc-arrow" data-act="hcDay" data-d="1" aria-label="다음 날짜">›</button>' +
     '</div>' +
+    (hol ? '<div class="hc-holbar">☀️ ' + wd(tk) + '요일 · <b>휴일</b> — 출근일이 아닙니다 · 전체 <b>0공수</b>' +
+      (nIn ? ' · 특근 <b>' + nIn + '명</b>' : '') + '</div>' : '') +
     '<div class="hc-tools">' +
     (isToday ? '' : '<button class="hc-today" data-act="hcToday">오늘</button>') +
     '<button class="hc-month" data-act="hcMonth" data-date="' + tk + '">한달 보기</button>' +
-    '<span class="hc-foot-inline">출근 <b>' + nIn + '</b> · 미출근 <b>' + nNone + '</b></span>' +
+    '<span class="hc-foot-inline">' + (hol
+      ? (nIn ? '특근 <b>' + nIn + '</b> · 휴일 <b>0공수</b>' : '<b>휴일 · 전체 0공수</b>')
+      : '출근 <b>' + nIn + '</b> · 미출근 <b>' + nNone + '</b>') + '</span>' +
     '</div>' +
     '<div class="hc-grid">' +
     '<button class="hc-item hc-item-go" data-act="scrollPeople" aria-label="인원별 출퇴근 목록으로 이동">' +
     '<div class="hc-num">' + ps.length + '</div><div class="hc-lab">총원</div>' +
     '<div class="hc-go">목록 보기 \u203a</div></button>' +
     '<div class="hc-item"><div class="hc-num c-off">' + offs.length + '</div><div class="hc-lab">휴무</div></div>' +
-    '<div class="hc-item"><div class="hc-num c-out">' + outCnt + '</div><div class="hc-lab">출력인원</div></div>' +
+    '<div class="hc-item"><div class="hc-num c-out">' + outCnt + '</div><div class="hc-lab">' + (hol ? '특근' : '출력인원') + '</div></div>' +
     '</div>' +
     (hcNote ? '<div class="hc-exnote">' + esc(hcNote) + '</div>' : '') +
     '<div class="hc-sect">' +
@@ -2343,16 +2364,19 @@ function hcMonthHTML(mk) {
     });
     tot.in += nIn; tot.off += offs.length; tot.res += rs.length;
     if (nIn || offs.length || rs.length) { tot.days++; }
+    var hol = isHol(k);   /* 일요일은 기록이 없어도 '휴일 · 0공수' 로 남긴다 (v52) */
     var empty = !nIn && !offs.length && !rs.length;
-    /* 기록 없는 날은 목록에서 빼고(오늘은 항상 표시) 아래에 몇 일인지 알려 준다 */
-    if (empty && k !== tk) { tot.empty++; continue; }
-    rows.push('<div class="hm-day' + (k === tk ? ' today' : '') + (k > tk ? ' fut' : '') + (empty ? ' empty' : '') + '" data-act="hcPick" data-date="' + k + '" role="button" tabindex="0">' +
+    /* 기록 없는 날은 목록에서 빼고(오늘·일요일은 항상 표시) 아래에 몇 일인지 알려 준다 */
+    if (hol) { tot.hol = (tot.hol || 0) + 1; }
+    else if (empty && k !== tk) { tot.empty++; continue; }
+    rows.push('<div class="hm-day' + (hol ? ' hol' : '') + (k === tk ? ' today' : '') + (k > tk ? ' fut' : '') + (empty ? ' empty' : '') + '" data-act="hcPick" data-date="' + k + '" role="button" tabindex="0">' +
       '<div class="hm-top"><span class="hm-d">' + shortDate(k) + ' <em>' + wd(k) + '</em>' +
       (k === tk ? ' <span class="hm-today">오늘</span>' : '') + '</span>' +
       '<span class="hm-cs">' +
-      '<i class="hm-c hi-in">출근 ' + nIn + '</i>' +
-      '<i class="hm-c hi-off">휴무 ' + offs.length + '</i>' +
-      '<i class="hm-c hi-res">퇴사 ' + rs.length + '</i>' +
+      (hol && !nIn && !offs.length ? '<i class="hm-c hi-hol">휴일 · 0공수</i>'
+        : '<i class="hm-c hi-in">' + (hol ? '특근 ' : '출근 ') + nIn + '</i>' +
+          '<i class="hm-c hi-off">휴무 ' + offs.length + '</i>' +
+          '<i class="hm-c hi-res">퇴사 ' + rs.length + '</i>') +
       '</span></div>' +
       (offs.length ? '<div class="hm-names">휴무 · ' + offs.map(function (o) {
         return esc(o.name) + (o.reason ? '(' + esc(o.reason) + ')' : '');
@@ -2366,9 +2390,9 @@ function hcMonthHTML(mk) {
     '<button data-act="hcMonthMove" data-d="1" aria-label="다음 달">\u203a</button>' +
     '</div>' +
     '<div class="hm-sum">이번 달 <b>출근 연인원 ' + tot.in + '명</b> · <b>휴무 ' + tot.off + '명</b> · <b>퇴사 ' + tot.res + '명</b>' +
-    '<br>기록이 있는 날 <b>' + tot.days + '일</b>' + (tot.empty ? ' · 기록 없는 날 ' + tot.empty + '일' : '') + '</div>' +
+    '<br>기록이 있는 날 <b>' + tot.days + '일</b>' + (tot.hol ? ' · 일요일 휴일 <b>' + tot.hol + '일</b>' : '') + (tot.empty ? ' · 기록 없는 날 ' + tot.empty + '일' : '') + '</div>' +
     '<div class="hm-list">' + (rows.join('') || '<div class="empty">이 달 기록이 없습니다.</div>') + '</div>' +
-    '<div class="hint">날짜별 <b>출근</b>은 그 날 출근 기록이 있는 인원, <b>휴무</b>는 휴무 신청(보고) 인원입니다.<br>날짜를 누르면 그 날짜 현황으로 이동합니다.</div>';
+    '<div class="hint">날짜별 <b>출근</b>은 그 날 출근 기록이 있는 인원, <b>휴무</b>는 휴무 신청(보고) 인원입니다.<br><b>일요일은 휴일</b>이라 출근·공수 없이 <b>0공수</b>로 보이며, 그 날 특근을 넣었을 때만 <b>특근 N</b>으로 나옵니다. 날짜를 누르면 그 날짜 현황으로 이동합니다.</div>';
 }
 
 function openHcMonth(mk) {
@@ -2386,6 +2410,7 @@ function adminTodayBody() {
   var eduNameText = eduPeople.map(function (p) { return esc(p.name); }).join('·');
   var cnt = { in: 0, out: 0, off: 0, none: 0, sup: 0, shop: 0 };
   var wtList = [];
+  var hol = isHol(todayKey());   /* 일요일 = 휴일 · 전체 0공수 (v52) */
   ps.forEach(function (p) {
     var a = todayAtt(p);
     var lv = leaveOn(p, todayKey());
@@ -2396,7 +2421,7 @@ function adminTodayBody() {
       if (a.type === 'support') { cnt.sup++; wtList.push(p); }
       else if (a.type === 'shop') { cnt.shop++; wtList.push(p); }
     }
-    else { cnt.none++; }
+    else if (!hol) { cnt.none++; }
   });
   var res = resignedPeople().length;
   var teams = avgByTeam();
@@ -2411,8 +2436,11 @@ function adminTodayBody() {
     '<div class="stat"><div class="s-num c-off">' + cnt.off + '</div><div class="s-lab">휴무</div></div>' +
     '<div class="stat"><div class="s-num c-res">' + res + '</div><div class="s-lab">퇴사 누적</div></div>' +
     '</div>' +
-    '<button class="stat-foot sf-go" data-act="scrollPeople" aria-label="인원별 출퇴근 목록으로 이동">총 인원 <b>' + ps.length + '명</b> (퇴사자 제외) · 미출근 <b>' + cnt.none + '명</b>' +
+    '<button class="stat-foot sf-go" data-act="scrollPeople" aria-label="인원별 출퇴근 목록으로 이동">총 인원 <b>' + ps.length + '명</b> (퇴사자 제외) · ' +
+    (hol ? '<b>일요일 휴일</b> · 전체 <b>0공수</b>' : '미출근 <b>' + cnt.none + '명</b>') +
     '<span class="sf-go-ic">목록 보기 \u203a</span></button>' +
+    (hol ? '<div class="stat-foot hol-foot">☀️ 일요일은 출근일이 아니에요 · 근태 기록이 없으면 자동으로 <b>0공수</b>' +
+      (cnt.in ? ' · 오늘 특근 <b>' + cnt.in + '명</b> (그 기록만 공수 계산)' : '') + '</div>' : '') +
     (hcNote ? '<div class="stat-foot hc-ex-foot">' + esc(hcNote) + '</div>' : '') +
     (eduPeople.length ? '<div class="stat-foot wt-foot">🎓 교육중 <b>' + eduPeople.length + '명</b> ' + eduNameText +
       ' <span class="muted">(총원·출력·미출근 제외 · 0공수)</span></div>' : '') +
@@ -2998,12 +3026,14 @@ function myGsMonthKey() {
 function myGsCalCellHTML(p, k, d, tk) {
   var a = (p.attendance || {})[k];
   var lv = leaveOn(p, k);
+  var hol = isHol(k);   /* 일요일 = 휴일 · 0공수 (v52) */
   var gs = lv ? 0 : gongsuOf(a);
   var cls = 'mgc';
   if (String(k) === tk) { cls += ' today'; }
   if (k > tk) { cls += ' fut'; }
   if (lv) { cls += ' leave'; }
   else if (a && a.in) { cls += ' has'; }
+  else if (hol) { cls += ' hol'; }
   var inner = '<span class="mgc-d">' + d + '</span>';
   if (lv) {
     inner += '<span class="mgc-b off">휴무</span>';
@@ -3011,10 +3041,12 @@ function myGsCalCellHTML(p, k, d, tk) {
     var hmShort = function (t) { return String(t || '').replace(':00', ''); };
     inner += '<span class="mgc-b g' + String(gs).replace('.', '') + '">' + fmtGs(gs) + '</span>' +
       '<span class="mgc-t' + (a.type ? ' wt' : '') + '">' +
-      (a.type ? esc(workTypeLabel(a.type)) : (a.out ? hmShort(a.in) + '~' + hmShort(a.out) : hmShort(a.in))) + '</span>';
+      (hol ? '특근' : (a.type ? esc(workTypeLabel(a.type)) : (a.out ? hmShort(a.in) + '~' + hmShort(a.out) : hmShort(a.in)))) + '</span>';
+  } else if (hol) {
+    inner += '<span class="mgc-b hol">휴일</span>';
   }
   return '<button class="' + cls + '" data-act="myGsPick" data-date="' + k + '" aria-label="' +
-    longDate(k) + ' 출퇴근 입력' + (a && a.type ? ' · ' + workTypeLabel(a.type) : '') + '">' + inner + '</button>';
+    longDate(k) + (hol ? ' 휴일 · 0공수 (특근이면 직접 입력)' : ' 출퇴근 입력') + (a && a.type ? ' · ' + workTypeLabel(a.type) : '') + '">' + inner + '</button>';
 }
 
 function myGsCalHTML(p) {
@@ -3051,10 +3083,12 @@ function myGsCalHTML(p) {
       '<span class="lg-i"><i class="lg-d g1"></i>1공수</span>' +
       '<span class="lg-i"><i class="lg-d g15"></i>1.5</span>' +
       '<span class="lg-i"><i class="lg-d off"></i>휴무</span>' +
+      '<span class="lg-i"><i class="lg-d hol"></i>휴일 0</span>' +
       '<span class="lg-i lg-tip">날짜를 누르면 출퇴근 입력</span>' +
     '</div>' +
     '<div class="mygs-total">이번 달 총 공수: <b>' + fmtGs(total) + '공수</b> · 출근 <b>' + workDays + '일</b>' +
-      (offDays ? ' · 휴무 <b>' + offDays + '일</b>' : '') + '</div>';
+      (offDays ? ' · 휴무 <b>' + offDays + '일</b>' : '') + '</div>' +
+    '<div class="hint">일요일은 <b>휴일</b>이라 기본 <b>0공수</b>예요. 그 일요일에 특근한 기록이 있으면 날짜를 누르면 직접 넣으면 그 공수만 계산됩니다.</div>';
 }
 
 function openMyGsCal() {
@@ -3148,7 +3182,7 @@ function openPerson(id) {
     '</div>' +
     '<div class="att-now" id="pf_prev">예상 공수 <b>' + fmtGs(gongsuOf(ta)) + '공수</b>' + (taEdited ? ' <span class="ed-mark">(수정됨)</span>' : '') + '</div>' +
     '<button class="btn btn-line sm block" style="margin-top:9px" data-act="saveAttTimes" data-id="' + p.id + '">근태 저장 / 수정</button>' +
-    '<div class="hint">지원 · 외부샵장을 고르면 <b>07:00~17:00(1공수)</b>로 넣고, 시간을 바꿔 공수를 고칠 수 있습니다. <b>교육중</b>을 고르면 그 날 출근·공수 기록을 지우고 <b>0공수</b>로 표시하며 <b>총원·출력·미출근</b>에서 뺍니다. 저장하면 <b>전체 현황 · 한달 공수표</b>에 바로 다시 계산됩니다. 출근·퇴근을 모두 비우면 그 날짜 기록을 지웁니다.</div>' +
+    '<div class="hint">지원 · 외부샵장을 고르면 <b>07:00~17:00(1공수)</b>로 넣고, 시간을 바꿔 공수를 고칠 수 있습니다. <b>교육중</b>을 고르면 그 날 출근·공수 기록을 지우고 <b>0공수</b>로 표시하며 <b>총원·출력·미출근</b>에서 뺍니다. 저장하면 <b>전체 현황 · 한달 공수표</b>에 바로 다시 계산됩니다. 출근·퇴근을 모두 비우면 그 날짜 기록을 지웁니다.<br><b>일요일은 휴일</b>이라 기록이 없으면 <b>0공수</b>입니다 — 실제로 나온 날만 시간을 넣으면 <b>특근</b>으로 계산됩니다.</div>' +
     '</div>';
   var teamOpts = '<option value="">미배정</option>' + state.teams.map(function (t) {
     return '<option value="' + t.id + '"' + (p.teamId === t.id ? ' selected' : '') + '>' + esc(t.name) + '</option>';
