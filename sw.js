@@ -1,5 +1,5 @@
 /* 한양 pcw팀 PWA 서비스워커 · 앱 껍데기만 캐시 (데이터는 항상 Supabase 에서) */
-var CACHE = 'pcw-site-v52';
+var CACHE = 'pcw-site-v52';   /* 2026-12-07 v52 — 일요일은 휴일 · 전체 0공수 (캐시 갱신용 주석) */
 var ASSETS = [
   './',
   './index.html',
