@@ -283,7 +283,9 @@ function buildState(d) {
     ready: true,
     auth: state.auth,
     role: state.role,
-    teams: (d.teams || []).map(function (t) { return { id: t.id, name: t.name, leaderId: t.leader_id || null }; }),
+    teams: (d.teams || []).map(function (t) {
+      return { id: t.id, name: t.name, leaderId: t.leader_id || null, skipReport: !!t.skip_daily_report };
+    }),
     people: (d.workers || []).map(mapWorker),
     reports: [],
     polls: [],
@@ -378,9 +380,13 @@ function buildState(d) {
     };
   });
   state.schedules = (d.schedules || []).map(function (s) {
+    var tids = safeJson(s.target_ids, []);
+    var tnames = safeJson(s.target_names, []);
     return {
       id: s.id, date: s.sched_date, title: s.title || '', time: s.time_text || '',
-      memo: s.memo || '', by: s.created_by || '', at: kstHM(s.created_at)
+      memo: s.memo || '', by: s.created_by || '', at: kstHM(s.created_at),
+      targetIds: Array.isArray(tids) ? tids.filter(Boolean) : [],
+      targetNames: Array.isArray(tnames) ? tnames.filter(Boolean) : []
     };
   });
   /* ---- 양중 모드 (2026-11-27) ---- */
@@ -493,6 +499,7 @@ function buildState(d) {
     pMonth: ui.pMonth || todayKey().slice(0, 7),
     schedMonth: ui.schedMonth || todayKey().slice(0, 7),
     schedDate: ui.schedDate || todayKey(),
+    schedEdit: ui.schedEdit || null,          /* 일정 작성 중인 값 (v50 — 대상자 고르러 갔다 와도 유지) */
     showArchive: !!ui.showArchive,
     personOpen: ui.personOpen || '',
     q_dash: ui.q_dash || '', q_gongsu: ui.q_gongsu || '', q_teams: ui.q_teams || '',
@@ -529,7 +536,8 @@ function buildState(d) {
     dashRolePanel: !!ui.dashRolePanel,
     timeEdit: false,
     pollExpand: ui.pollExpand || '',
-    resignOpen: !!ui.resignOpen
+    resignOpen: !!ui.resignOpen,
+    skipDraft: Array.isArray(ui.skipDraft) ? ui.skipDraft.slice() : null   /* 작업일보 제외 고르는 중 (v50) */
   };
   state.draft = prev.draft;
   /* 로그인 세션은 DB에서 사라졌다고 앱이 함부로 지우지 않는다 (부트에서만 정리) */
@@ -811,6 +819,14 @@ function saveContactMemoRow(authorId, targetId, memo) {
   });
 }
 function teamById(id) { return state.teams.filter(function (t) { return t.id === id; })[0] || null; }
+/* ---------- 작업일보 제출 제외 조 (v50 · 2026-12-07) ----------
+   관리자가 [팀·조]·[작업일보함]에서 조별로 켜고 끈다 (teams.skip_daily_report).
+   제외된 조는 제출·미제출 집계 · 전체 취합 · 기술인 작업일보 탭의 '미제출'에서 빠진다. */
+function teamSkipsReport(t) { return !!(t && t.skipReport); }
+function teamSkipsReportById(tid) { return teamSkipsReport(teamById(tid)); }
+/* 일보를 제출해야 하는 조 / 제외된 조 */
+function reportTeams() { return state.teams.filter(function (t) { return !t.skipReport; }); }
+function skipReportTeams() { return state.teams.filter(function (t) { return !!t.skipReport; }); }
 function activePeople() { return state.people.filter(function (p) { return p.status !== 'resigned'; }); }
 
 /* =========================================================
@@ -1879,13 +1895,20 @@ function insertDocument(doc) {
 function insertScheduleDb(s) {
   return apiWrite({
     m: 'POST', path: '/rest/v1/schedules', prefer: 'return=minimal', label: '일정 등록',
-    body: { id: s.id, sched_date: s.date, title: s.title, time_text: s.time || null, memo: s.memo || null, created_by: s.by || null }
+    body: {
+      id: s.id, sched_date: s.date, title: s.title, time_text: s.time || null, memo: s.memo || null,
+      created_by: s.by || null,
+      target_ids: s.targetIds || [], target_names: s.targetNames || []
+    }
   });
 }
 function patchScheduleDb(s) {
   return apiWrite({
     m: 'PATCH', path: '/rest/v1/schedules?id=' + sbEq(s.id), prefer: 'return=minimal', label: '일정 수정',
-    body: { sched_date: s.date, title: s.title, time_text: s.time || null, memo: s.memo || null }
+    body: {
+      sched_date: s.date, title: s.title, time_text: s.time || null, memo: s.memo || null,
+      target_ids: s.targetIds || [], target_names: s.targetNames || []
+    }
   });
 }
 function deleteScheduleDb(id) {
@@ -1906,6 +1929,37 @@ function schedSort(a, b) {
 }
 function schedById(id) {
   return (state.schedules || []).filter(function (s) { return s.id === id; })[0] || null;
+}
+/* ---------- 일정 대상자 (v50) ---------- */
+function schedTargetIds(s) { return (s && Array.isArray(s.targetIds)) ? s.targetIds : []; }
+function schedIsAll(s) { return schedTargetIds(s).length === 0; }
+function schedIsMine(s) {
+  var p = me();
+  return !!(p && schedTargetIds(s).indexOf(p.id) >= 0);
+}
+/* 화면 표시용 이름 — 저장해 둔 이름 스냅샷 + 지금 이름 */
+function schedTargetLabels(s) {
+  var ids = schedTargetIds(s);
+  if (!ids.length) { return []; }
+  return ids.map(function (id, i) {
+    var p = personById(id);
+    return (p && p.name) || (Array.isArray(s.targetNames) ? s.targetNames[i] : '') || '이름 없음';
+  });
+}
+function schedTargetText(s) {
+  var names = schedTargetLabels(s);
+  if (!names.length) { return '전체'; }
+  if (names.length <= 2) { return names.join(', '); }
+  return names[0] + ' 외 ' + (names.length - 1) + '명';
+}
+/* 나에게 온 일정 — 오늘 이후 (오늘 포함) */
+function myUpcomingSchedules(fromKey) {
+  var k = fromKey || todayKey();
+  return (state.schedules || []).filter(function (s) { return s.date >= k && schedIsMine(s); })
+    .sort(function (a, b) { if (a.date !== b.date) { return a.date < b.date ? -1 : 1; } return schedSort(a, b); });
+}
+function mySchedulesOn(k) {
+  return (state.schedules || []).filter(function (s) { return s.date === k && schedIsMine(s); });
 }
 function schedShiftMonth(n) {
   var mk = shiftMonth(state.ui.schedMonth || todayKey().slice(0, 7), n);
@@ -1951,6 +2005,15 @@ function renameTeamDb(id, name) {
 }
 function deleteTeamDb(id) {
   return apiWrite({ m: 'DELETE', path: '/rest/v1/teams?id=' + sbEq(id), prefer: 'return=minimal', label: '조 삭제' });
+}
+/* 작업일보 제출 제외 켜기/끄기 — 같은 값으로 바꿀 조는 한 번에 (v50) */
+function setTeamSkipReportDb(ids, skip) {
+  var list = (ids || []).filter(Boolean);
+  if (!list.length) { return null; }
+  return apiWrite({
+    m: 'PATCH', path: '/rest/v1/teams?id=in.(' + list.join(',') + ')',
+    body: { skip_daily_report: !!skip }, prefer: 'return=minimal', label: '일보 제외 설정'
+  });
 }
 /* 조 삭제 시 조원 전원을 한 번에 미배정으로 — 요청 1회 */
 function clearTeamMembersDb(teamId) {

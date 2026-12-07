@@ -1356,13 +1356,28 @@ function teamReport(p) {
   var d = ensureDraft(tid);
   var exLabel = reportExcludedLabel(tid, tk);
   var exEl = exLabel ? '<div class="auto-ex">🙅 ' + esc(exLabel) + '</div>' : '';
+  var skips = teamSkipsReport(t);   /* 관리자가 정한 일보 제외 조 (v50) */
 
   var head = '<div class="card"><div class="card-head"><div><div class="sec-t">작업일보</div>' +
-    '<div class="muted">' + (t ? esc(t.name) : '') + ' · ' + longDate(tk) + ' · 마감 18:00</div></div>' +
+    '<div class="muted">' + (t ? esc(t.name) : '') + ' · ' + longDate(tk) + (skips ? '' : ' · 마감 18:00') + '</div></div>' +
     (editing ? '<span class="badge b-edit">수정 중</span>' :
-      (rep ? '<span class="badge b-ok">제출완료 ' + rep.submittedAt + '</span>' : '<span class="badge b-bad">미제출</span>')) + '</div>' +
-    '<div class="hint" style="margin-top:0">우리 조 작업일보입니다. 현장에서 바로 적어 제출하면 관리자 <b>작업일보함</b>에 전달됩니다.</div>' +
+      (rep ? '<span class="badge b-ok">제출완료 ' + rep.submittedAt + '</span>' :
+        (skips ? '<span class="badge b-skip">🙅 일보 제외</span>' : '<span class="badge b-bad">미제출</span>'))) + '</div>' +
+    (skips
+      ? '<div class="hint" style="margin-top:0">이 조는 관리자가 <b>작업일보 제외</b>로 정한 조입니다.</div>'
+      : '<div class="hint" style="margin-top:0">우리 조 작업일보입니다. 현장에서 바로 적어 제출하면 관리자 <b>작업일보함</b>에 전달됩니다.</div>') +
     '</div>';
+
+  /* 일보 제외 조 — 오늘 일보가 없으면 제출 양식 대신 안내 (v50) */
+  if (skips && !todayRep) {
+    return head +
+      '<div class="card skip-card">' +
+      '<div class="empty"><span class="e-ic">🙅</span>이 조는 <b>작업일보 제출 대상이 아닙니다.</b><br>' +
+      '제출하지 않아도 <b>미제출</b>로 잡히지 않습니다.</div>' +
+      '<div class="hint">일보가 필요해지면 관리자가 [팀·조]에서 <b>일보 제외</b>를 끄면 다시 작성할 수 있어요.</div>' +
+      '</div>' + recentReportsHTML(tid) +
+      '<div class="foot-note">작업일보는 관리자 <b>작업일보함</b>에서 취합합니다</div>';
+  }
 
   if (rep) {
     var editable = canEditReport(rep, p);
@@ -1700,8 +1715,11 @@ function schedSummaryHTML() {
   }
   var main;
   if (list.length) {
+    var mineList = list.filter(schedIsMine);
+    var pick = mineList.length ? mineList[0] : list[0];
     main = '<b class="sched-sum-date">' + monthDayLabel(day) + '</b>' +
-      '<span class="sched-sum-title">' + esc(list[0].title) + '</span>' +
+      '<span class="sched-sum-title">' + esc(pick.title) + '</span>' +
+      (mineList.length ? '<span class="sched-sum-mine">👤 내 일정</span>' : '') +
       (list.length > 1 ? '<span class="sched-sum-more">외 ' + (list.length - 1) + '건</span>' : '');
   } else {
     main = '<b class="sched-sum-date">' + monthDayLabel(tk) + '</b>' +
@@ -1740,9 +1758,12 @@ function schedCalendarHTML() {
 
   var list = schedulesOn(sel).slice().sort(schedSort);
   var rows = list.length ? list.map(function (s) {
-    return '<div class="sched-item">' +
+    var mine = schedIsMine(s);
+    return '<div class="sched-item' + (mine ? ' mine' : '') + '">' +
       '<span class="sched-time">' + schedTimeText(s) + '</span>' +
-      '<span class="sched-main"><span class="sched-title">' + esc(s.title) + '</span>' +
+      '<span class="sched-main"><span class="sched-title">' + esc(s.title) +
+        (mine ? ' <span class="badge b-mine">내 일정</span>' : '') + '</span>' +
+      '<span class="sched-who">' + (schedIsAll(s) ? '👥 전체' : '👤 ' + esc(schedTargetText(s))) + '</span>' +
       (s.memo ? '<span class="sched-memo">' + esc(s.memo).replace(/\n/g, '<br>') + '</span>' : '') + '</span>' +
       (canManage() ? '<span class="sched-acts">' +
         '<button class="sched-ib" data-act="schedEdit" data-id="' + esc(s.id) + '" aria-label="일정 수정">✎</button>' +
@@ -1771,18 +1792,86 @@ function schedCalendarHTML() {
     '</div>';
 }
 
+/* 일정 작성 상태 초기화 — 대상자 고르기 창을 다녀와도 적던 값이 남아 있게 (v50) */
+function schedEditState(key) {
+  var cur = state.ui.schedEdit;
+  if (!cur || cur.id !== key) {
+    var s = key ? schedById(key) : null;
+    cur = {
+      id: key,
+      date: s ? s.date : schedSelDate(),
+      title: s ? s.title : '',
+      time: s ? s.time : '',
+      memo: s ? s.memo : '',
+      targets: s ? schedTargetIds(s).slice() : []
+    };
+    state.ui.schedEdit = cur;
+  }
+  return cur;
+}
+
+function schedTargetChipsHTML(list) {
+  if (!list.length) {
+    return '<div class="tgt-empty">아직 고른 대상자가 없어요 · 비워 두면 <b>전체 일정</b>으로 등록되고 알림은 가지 않습니다.</div>';
+  }
+  return '<div class="tgt-chips">' + list.map(function (id) {
+    var p = personById(id);
+    return '<span class="tgt-chip">👤 ' + esc(p ? p.name : '이름 없음') +
+      '<button class="tgt-x" data-act="schedTargetDel" data-id="' + id + '" aria-label="' + esc(p ? p.name : '') + ' 빼기">✕</button></span>';
+  }).join('') + '</div>';
+}
+
 function openScheduleSheet(id) {
-  var s = id ? (state.schedules || []).filter(function (x) { return x.id === id; })[0] : null;
-  var d = s ? s.date : schedSelDate();
+  var key = id || '';
+  var st = schedEditState(key);
+  var d = st.date || schedSelDate();
+  var n = st.targets.length;
   var body =
     '<label class="field"><span>날짜</span><input type="date" id="sc_date" value="' + esc(d) + '"></label>' +
-    '<label class="field"><span>제목</span><input id="sc_title" value="' + esc(s ? s.title : '') + '" placeholder="예) 정기 안전교육"></label>' +
-    '<label class="field"><span>시간 <span class="muted">(선택)</span></span><input id="sc_time" value="' + esc(s ? s.time : '') + '" placeholder="예) 08:30 또는 10:00~11:00"></label>' +
-    '<label class="field"><span>메모 <span class="muted">(선택)</span></span><textarea id="sc_memo" rows="3" placeholder="예) 전 인원 참석, 교육 후 TBM">' + esc(s ? s.memo : '') + '</textarea></label>' +
-    '<div class="banner">등록하면 기술인·관리자 홈 <b>일정 달력</b>의 그 날짜에 바로 표시됩니다.</div>';
-  openSheet(s ? '일정 수정' : '일정 추가', body,
-    '<button class="btn btn-ghost" data-act="closeSheet">취소</button>' +
-    '<button class="btn btn-primary" data-act="schedSave" data-id="' + (s ? esc(s.id) : '') + '">' + (s ? '저장' : '등록') + '</button>');
+    '<label class="field"><span>제목</span><input id="sc_title" value="' + esc(st.title) + '" placeholder="예) 정기 안전교육"></label>' +
+    '<label class="field"><span>시간 <span class="muted">(선택)</span></span><input id="sc_time" value="' + esc(st.time) + '" placeholder="예) 08:30 또는 10:00~11:00"></label>' +
+    '<label class="field"><span>메모 <span class="muted">(선택)</span></span><textarea id="sc_memo" rows="3" placeholder="예) 전 인원 참석, 교육 후 TBM">' + esc(st.memo) + '</textarea></label>' +
+    '<div class="sect"><div class="sect-t">👤 누구 일정인가요? <span class="muted">(선택)</span></div>' +
+    '<div class="muted" style="margin:2px 0 8px">대상자를 고르면 일정 목록에 <b>이름이 표시</b>되고, 저장할 때 <b>그 사람들에게만 알림</b>이 갑니다.</div>' +
+    schedTargetChipsHTML(st.targets) +
+    '<div class="btn-row" style="margin-top:8px">' +
+    '<button class="btn btn-line sm" data-act="schedTargetPick">👤 대상자 고르기</button>' +
+    (n ? '<button class="btn btn-ghost sm" data-act="schedTargetClear">비우기</button>' : '') +
+    '</div></div>' +
+    '<div class="banner">' + (n
+      ? '<b>' + n + '명</b>에게 알림이 갑니다 · 등록하면 그 사람 폰에 팝업이 뜨고 홈 일정에 <b>내 일정</b>으로 표시됩니다.'
+      : '대상자를 비워 두면 <b>전체 일정</b>입니다 · 홈 일정 달력에 보이지만 알림은 가지 않습니다.') + '</div>';
+  openSheet(key ? '일정 수정' : '일정 추가', body,
+    '<button class="btn btn-ghost" data-act="schedCancel">취소</button>' +
+    '<button class="btn btn-primary" data-act="schedSave" data-id="' + (key ? esc(key) : '') + '">' + (key ? '저장' : '등록') + '</button>');
+}
+
+/* 대상자 고르기 — 일정 작성 값을 잠시 보관하고 사람 목록을 띄운다 */
+function schedReadForm() {
+  var st = state.ui.schedEdit || { id: '', date: schedSelDate(), title: '', time: '', memo: '', targets: [] };
+  if ($('#sc_date')) { st.date = ($('#sc_date').value || '').trim() || st.date; }
+  if ($('#sc_title')) { st.title = ($('#sc_title').value || '').trim(); }
+  if ($('#sc_time')) { st.time = ($('#sc_time').value || '').trim(); }
+  if ($('#sc_memo')) { st.memo = ($('#sc_memo').value || '').trim(); }
+  state.ui.schedEdit = st;
+  return st;
+}
+
+function openSchedTargetPicker() {
+  var st = schedReadForm();
+  var list = activePeople().slice().sort(pickSort);
+  var body = '<div class="hint" style="margin:0 0 8px">일정을 알려 줄 사람을 눌러 주세요 · 여러 명 고를 수 있습니다.</div>' +
+    (list.length ? list.map(function (p) {
+      var on = st.targets.indexOf(p.id) >= 0;
+      return '<div class="p-row tgt-row' + (on ? ' on' : '') + '" data-act="schedTargetToggle" data-id="' + p.id + '" role="checkbox" aria-checked="' + (on ? 'true' : 'false') + '">' +
+        '<span class="skip-box" aria-hidden="true">' + (on ? '✓' : '') + '</span>' +
+        '<span class="p-main"><span class="p-name">' + esc(p.name) + (p.role === 'leader' ? ' <span class="tag tag-leader">반장</span>' : '') + '</span>' +
+        '<span class="p-sub">' + esc(teamLabel(p.teamId)) + ' · ' + esc(p.job) + '</span></span>' +
+        '<span class="p-right">' + (on ? '<span class="badge b-mine">선택</span>' : '') + '</span></div>';
+    }).join('') : '<div class="empty">재직 인원이 없습니다.</div>') +
+    '<div class="hint">고른 대상자 <b>' + st.targets.length + '명</b></div>';
+  openSheet('👤 일정 대상자 고르기', body,
+    '<button class="btn btn-ghost" data-act="schedTargetDone">완료 · ' + st.targets.length + '명</button>');
 }
 
 /* 홈 요약 카드를 누르면 열리는 전체 달력 (시트) */
@@ -2641,9 +2730,11 @@ function adminTeams() {
   var un = ps.filter(function (p) { return !p.teamId || !teamById(p.teamId); })
     .sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ko'); });
 
+  var skipN = skipReportTeams().length;
   var head = '<div class="card">' +
     '<div class="card-head"><div><div class="sec-t">팀 · 조 편성</div>' +
-    '<div class="muted">전체 ' + ps.length + '명 · ' + state.teams.length + '개 조 · 미배정 ' + un.length + '명</div></div>' +
+    '<div class="muted">전체 ' + ps.length + '명 · ' + state.teams.length + '개 조 · 미배정 ' + un.length + '명' +
+    (skipN ? ' · 일보 제외 ' + skipN + '조' : '') + '</div></div>' +
     '<span class="badge ' + (un.length ? 'b-warn' : 'b-ok') + '">' + (un.length ? '미배정 있음' : '전원 배정') + '</span></div>' +
     certFilterHTML() +
     '<div class="btn-row">' +
@@ -2681,7 +2772,8 @@ function adminTeams() {
         : '<div class="team-name">' + esc(t.name) + '</div>') +
       '</div>' +
       '<div class="team-sub" data-teamsub="1">' + sub + '</div></div></div>' +
-      '<span class="badge ' + (rep ? 'b-ok' : 'b-warn') + '">' + (rep ? '일보 제출' : '일보 미제출') + '</span>' +
+      '<span class="badge ' + (t.skipReport ? 'b-skip' : (rep ? 'b-ok' : 'b-warn')) + '">' +
+      (t.skipReport ? '🙅 일보 제외' : (rep ? '일보 제출' : '일보 미제출')) + '</span>' +
       '</div>' +
       '<div class="chips">' +
       (mem.length ? mem.map(function (m) { return memberChipHTML(m, sel); }).join('') : '<span class="muted">조원이 없습니다</span>') +
@@ -2689,6 +2781,7 @@ function adminTeams() {
       '<div class="btn-row team-acts">' +
       '<button class="btn btn-line sm" data-act="changeLeader" data-team="' + t.id + '">반장 변경</button>' +
       '<button class="btn btn-line sm" data-act="addMembers" data-team="' + t.id + '">조원 이동/추가</button>' +
+      (isAdminView() ? '<button class="btn btn-line sm" data-act="teamSkipReport" data-team="' + t.id + '">' + (t.skipReport ? '일보 제출 대상' : '🙅 일보 제외') + '</button>' : '') +
       (isAdminView() ? '<button class="btn btn-line sm btn-del-team" data-act="askDeleteTeam" data-team="' + t.id + '">조 삭제</button>' : '') +
       '</div>' +
       '</div>';
@@ -2705,16 +2798,20 @@ function adminTeams() {
   return head +
     '<div data-list="teams">' + cards + unCard +
     '<div class="empty q-empty hide">검색 결과가 없습니다.</div></div>' +
-    '<div class="foot-note">' + (canManage() ? '조 이름을 누르면 바로 이름을 바꿀 수 있어요 · ' : '') + '조 이동은 조원 이름을 눌러서 바꿀 수 있어요 · [🏷 자격]으로 자격 보유자를 한눈에 볼 수 있습니다</div>';
+    '<div class="foot-note">' + (canManage() ? '조 이름을 누르면 바로 이름을 바꿀 수 있어요 · ' : '') + '조 이동은 조원 이름을 눌러서 바꿀 수 있어요 · [🏷 자격]으로 자격 보유자를 한눈에 볼 수 있습니다' +
+    (isAdminView() ? ' · <b>일보 제외</b>는 [작업일보함]에서 여러 조를 한 번에 고를 수도 있어요' : '') + '</div>';
 }
 
 /* ---------------- 작업일보함 ---------------- */
 function adminReports() {
   var date = state.ui.reportDate || todayKey();
-  var teams = state.teams;
+  var teamsAll = state.teams;
+  var teams = reportTeams();               /* 일보 제출 대상 조 (v50) */
+  var skipT = skipReportTeams();           /* 일보 제외 조 */
   var subs = teams.filter(function (t) { return !!findReport(t.id, date); }).length;
   var miss = teams.length - subs;
   var pct = teams.length ? Math.round((subs / teams.length) * 100) : 0;
+  var skipSubs = skipT.filter(function (t) { return !!findReport(t.id, date); }).length;
 
   var nav = '<div class="card">' +
     '<div class="date-nav">' +
@@ -2723,9 +2820,14 @@ function adminReports() {
     '<button data-act="repNext">›</button>' +
     '</div>' +
     '<div class="rep-sum"><span>제출 <b style="color:#027A48">' + subs + '조</b></span><span>미제출 <b style="color:#B42318">' + miss + '조</b></span><span class="bar"><i style="width:' + pct + '%"></i></span></div>' +
+    (skipT.length ? '<div class="rep-skip-sum">🙅 일보 제외 <b>' + skipT.length + '조</b><span class="muted">' +
+      skipT.map(function (t) { return esc(t.name); }).join(' · ') + '</span></div>' : '') +
     '<button class="btn btn-dark block digest-btn" style="margin-top:12px" data-act="digestAll" data-date="' + date + '">' +
     '<span class="ic">📋</span>전체 일보 취합 복사</button>' +
     '<div class="hint">제출된 모든 조의 일보를 날짜 · 조 · 명단 · 작업내용 · 특이사항 순서로 한 번에 모아 복사합니다.</div>' +
+    (isAdminView() && teamsAll.length ?
+      '<button class="btn btn-line sm block skip-open" style="margin-top:10px" data-act="teamSkipSheet">' +
+      '🙅 일보 제외 팀 고르기' + (skipT.length ? ' · ' + skipT.length + '조 제외 중' : '') + '</button>' : '') +
     '</div>';
 
   var cards = teams.map(function (t) {
@@ -2752,17 +2854,46 @@ function adminReports() {
       '</div>';
   }).join('');
 
-  return nav + (teams.length ? '<div class="rep-grid">' + cards + '</div>' : '<div class="card"><div class="empty"><span class="e-ic">🧩</span>아직 만든 조가 없습니다.<br>팀·조 탭에서 조를 만들고 인원을 배정해 주세요.</div></div>') +
+  var skipCard = '';
+  if (skipT.length) {
+    skipCard = '<div class="card skip-card">' +
+      '<div class="card-head" style="margin-bottom:2px"><div><div class="sec-t">🙅 일보 제외 ' + skipT.length + '조</div>' +
+      '<div class="muted">이 조는 제출 · 미제출 집계와 전체 취합에서 빠집니다</div></div>' +
+      (isAdminView() ? '<button class="btn btn-line sm" data-act="teamSkipSheet">설정</button>' : '') + '</div>' +
+      '<div class="chips" style="margin-top:8px">' + skipT.map(function (t) {
+        var rep = findReport(t.id, date);
+        return '<button class="chip skip-chip' + (rep ? ' on' : '') + '" data-act="teamReport" data-team="' + t.id + '" data-date="' + date + '">' +
+          esc(t.name) + (rep ? ' <i>제출</i>' : '') + '</button>';
+      }).join('') + '</div>' +
+      (skipSubs ? '<div class="hint">이 중 ' + skipSubs + '조는 오늘도 일보를 냈어요 · 조 이름을 누르면 볼 수 있습니다</div>' :
+        '<div class="hint">일보를 다시 받아야 하면 [설정]에서 <b>일보 제출 대상</b>으로 되돌리면 됩니다.</div>') +
+      '</div>';
+  }
+
+  var body;
+  if (teams.length) {
+    body = '<div class="rep-grid">' + cards + '</div>';
+  } else if (skipT.length) {
+    body = '<div class="card"><div class="empty"><span class="e-ic">🙅</span>모든 조가 <b>일보 제외</b>로 되어 있습니다.<br>[설정]에서 일보를 받을 조를 다시 골라 주세요.</div></div>';
+  } else {
+    body = '<div class="card"><div class="empty"><span class="e-ic">🧩</span>아직 만든 조가 없습니다.<br>팀·조 탭에서 조를 만들고 인원을 배정해 주세요.</div></div>';
+  }
+
+  return nav + body + skipCard +
     '<div class="foot-note">조 이름을 누르면 그 조 작업일보를 창으로 볼 수 있어요 · 작업일보는 기술인이 제출하면 이 화면에 바로 나타납니다</div>';
 }
 
 /* ---------------- 일보 전체 취합 ---------------- */
 function composeDailyDigest(date) {
-  var teams = state.teams;
+  var teams = reportTeams();              /* 일보 제외 조는 취합에서 뺀다 (v50) */
+  var skipT = skipReportTeams();
   var subs = teams.filter(function (t) { return !!findReport(t.id, date); }).length;
   var lines = [];
   lines.push('[한양이엔지(주) PCW 작업일보] ' + longDate(date));
   lines.push('제출 ' + subs + '조 / 미제출 ' + (teams.length - subs) + '조');
+  if (skipT.length) {
+    lines.push('일보 제외 ' + skipT.length + '조 (' + skipT.map(function (t) { return t.name; }).join(', ') + ')');
+  }
   lines.push('');
   teams.forEach(function (t) {
     var rep = findReport(t.id, date);
@@ -2816,7 +2947,7 @@ function copyText(text, cb) {
 
 function openDigest(date) {
   var text = composeDailyDigest(date);
-  var subs = state.teams.filter(function (t) { return !!findReport(t.id, date); }).length;
+  var subs = reportTeams().filter(function (t) { return !!findReport(t.id, date); }).length;
   var body = '<div class="muted" style="margin-bottom:8px">' + longDate(date) + ' · 제출 ' + subs + '조 취합</div>' +
     '<pre class="digest-pre" id="digestText">' + esc(text) + '</pre>' +
     '<div class="hint">이 내용이 그대로 복사됩니다. 메신저 · 문자에 붙여넣어 공유하세요.</div>';

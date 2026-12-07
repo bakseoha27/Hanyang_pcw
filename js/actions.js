@@ -186,6 +186,35 @@ function openNewTeam() {
     '<button class="btn btn-primary" data-act="createTeam">만들기</button>');
 }
 
+/* ---------------- 작업일보 제외 조 고르기 (v50 · 2026-12-07) ----------------
+   관리자만. 여러 조를 한 번에 켜고 끈다.
+   · 시트를 열 때 현재 값으로 초안(state.ui.skipDraft)을 만들고
+   · 줄을 누르면 초안만 바뀌고, [저장]에서 바뀐 조만 한 번에 DB에 쓴다 */
+function openTeamSkipSheet() {
+  var draft = Array.isArray(state.ui.skipDraft) ? state.ui.skipDraft : null;
+  if (!draft) {
+    draft = skipReportTeams().map(function (t) { return t.id; });
+    state.ui.skipDraft = draft;
+  }
+  var n = draft.length;
+  var body = '<div class="hint" style="margin:0 0 8px">작업일보를 <b>내지 않아도 되는 조</b>를 눌러 켜 주세요. 켜 둔 조는 [작업일보함]의 제출·미제출 집계와 전체 취합에서 빠지고, 기술인 작업일보 탭에도 <b>일보 제외</b>로 나옵니다.</div>' +
+    (state.teams.map(function (t) {
+      var on = draft.indexOf(t.id) >= 0;
+      var mem = teamMembers(t.id).length;
+      var rep = findReport(t.id, todayKey());
+      return '<div class="p-row skip-row' + (on ? ' on' : '') + '" data-act="teamSkipToggle" data-team="' + t.id + '" role="checkbox" aria-checked="' + (on ? 'true' : 'false') + '">' +
+        '<span class="skip-box" aria-hidden="true">' + (on ? '✓' : '') + '</span>' +
+        '<span class="p-main"><span class="p-name">' + esc(t.name) + '</span>' +
+        '<span class="p-sub">' + (leaderOf(t.id) ? '반장 ' + esc(leaderOf(t.id).name) + ' · ' : '') + '조원 ' + mem + '명' +
+        (rep ? ' · 오늘 일보 제출' : '') + '</span></span>' +
+        '<span class="p-right">' + (on ? '<span class="badge b-skip">🙅 제외</span>' : '<span class="badge b-ok">제출</span>') + '</span></div>';
+    }).join('') || '<div class="empty">아직 만든 조가 없습니다.</div>') +
+    '<div class="hint">🙅 일보 제외 <b>' + n + '조</b> · 제출 대상 <b>' + (state.teams.length - n) + '조</b></div>';
+  openSheet('작업일보 제외 팀 고르기', body,
+    '<button class="btn btn-ghost" data-act="teamSkipCancel">취소</button>' +
+    '<button class="btn btn-primary" data-act="teamSkipSave">저장</button>');
+}
+
 /* ---------------- 이전 날짜 공수 추가 (기술인 · 미래 불가) ---------------- */
 function pastAttHTML(d) {
   d = d || todayKeyAdd(-1);
@@ -2862,6 +2891,59 @@ var ACTIONS = {
     toast('<b>' + esc(old) + '</b> → <b>' + esc(name) + '</b> 로 이름을 바꿨어요 · 조원은 그대로입니다');
     setTimeout(function () { refresh(true); }, 800);
   },
+  /* ----- 작업일보 제외 조 (v50 · 2026-12-07) ----- */
+  teamSkipReport: function (el) {
+    if (!isAdminView()) { toast('관리자만 작업일보 제외를 바꿀 수 있습니다.'); return; }
+    var t = teamById(el.getAttribute('data-team'));
+    if (!t) { toast('조를 찾지 못했어요 · 새로고침 후 다시 시도해 주세요.'); return; }
+    var skip = !t.skipReport;
+    t.skipReport = skip;
+    setTeamSkipReportDb([t.id], skip);
+    render();
+    toast('<b>' + esc(t.name) + '</b> 조를 ' + (skip
+      ? '작업일보 <b>제외</b>로 바꿨어요<br>미제출 집계 · 전체 취합에서 빠집니다'
+      : '다시 <b>제출 대상</b>으로 바꿨어요<br>오늘부터 미제출에 잡힙니다'));
+  },
+  teamSkipSheet: function () {
+    if (!isAdminView()) { toast('관리자만 작업일보 제외를 바꿀 수 있습니다.'); return; }
+    state.ui.skipDraft = null;
+    openTeamSkipSheet();
+  },
+  teamSkipToggle: function (el) {
+    if (!isAdminView()) { return; }
+    var id = el.getAttribute('data-team');
+    var draft = Array.isArray(state.ui.skipDraft) ? state.ui.skipDraft : [];
+    var i = draft.indexOf(id);
+    if (i >= 0) { draft.splice(i, 1); } else { draft.push(id); }
+    state.ui.skipDraft = draft;
+    openTeamSkipSheet();
+  },
+  teamSkipCancel: function () { state.ui.skipDraft = null; closeSheet(); },
+  teamSkipSave: function () {
+    if (!isAdminView()) { toast('관리자만 작업일보 제외를 바꿀 수 있습니다.'); return; }
+    var draft = Array.isArray(state.ui.skipDraft) ? state.ui.skipDraft : [];
+    var toSkip = [], toKeep = [];
+    state.teams.forEach(function (t) {
+      var want = draft.indexOf(t.id) >= 0;
+      if (want === !!t.skipReport) { return; }
+      (want ? toSkip : toKeep).push(t.id);
+    });
+    state.ui.skipDraft = null;
+    if (!toSkip.length && !toKeep.length) {
+      closeSheet();
+      toast('바뀐 조가 없어요 · 그대로 두었습니다');
+      return;
+    }
+    toSkip.forEach(function (id) { var t = teamById(id); if (t) { t.skipReport = true; } });
+    toKeep.forEach(function (id) { var t = teamById(id); if (t) { t.skipReport = false; } });
+    setTeamSkipReportDb(toSkip, true);
+    setTeamSkipReportDb(toKeep, false);
+    closeSheet();
+    render();
+    toast((toSkip.length ? '<b>' + toSkip.length + '조</b>를 일보 <b>제외</b>' : '') +
+      (toSkip.length && toKeep.length ? ' · ' : '') +
+      (toKeep.length ? '<b>' + toKeep.length + '조</b>를 <b>제출 대상</b>' : '') + '으로 바꿨어요');
+  },
   askDeleteTeam: function (el) {
     if (!isAdminView()) { toast('관리자는 조를 삭제할 수 있습니다.'); return; }
     var t = teamById(el.getAttribute('data-team'));
@@ -3670,12 +3752,54 @@ var ACTIONS = {
   schedNew: function () {
     if (!canManage()) { toast('관리자·팀장만 일정을 등록할 수 있습니다.'); return; }
     state.ui.schedBackToCal = !!state.ui.schedSheet;
+    state.ui.schedEdit = null;
     openScheduleSheet(null);
   },
   schedEdit: function (el) {
     if (!canManage()) { toast('관리자·팀장만 일정을 수정할 수 있습니다.'); return; }
     state.ui.schedBackToCal = !!state.ui.schedSheet;
+    state.ui.schedEdit = null;
     openScheduleSheet(el.getAttribute('data-id'));
+  },
+  schedCancel: function () {
+    state.ui.schedEdit = null;
+    var backCal = !!state.ui.schedBackToCal;
+    closeSheet();
+    if (backCal) { openSchedSheet(); }
+  },
+  /* ----- 일정 대상자 (v50) ----- */
+  schedTargetPick: function () {
+    if (!canManage()) { return; }
+    openSchedTargetPicker();
+  },
+  schedTargetToggle: function (el) {
+    if (!canManage()) { return; }
+    var st = state.ui.schedEdit;
+    if (!st) { return; }
+    var id = el.getAttribute('data-id');
+    if (!id) { return; }
+    var i = st.targets.indexOf(id);
+    if (i >= 0) { st.targets.splice(i, 1); } else { st.targets.push(id); }
+    openSchedTargetPicker();
+  },
+  schedTargetDone: function () {
+    var st = state.ui.schedEdit;
+    if (!st) { closeSheet(); return; }
+    openScheduleSheet(st.id);
+  },
+  schedTargetDel: function (el) {
+    if (!canManage()) { return; }
+    var st = schedReadForm();
+    var id = el.getAttribute('data-id');
+    var i = st.targets.indexOf(id);
+    if (i >= 0) { st.targets.splice(i, 1); }
+    openScheduleSheet(st.id);
+  },
+  schedTargetClear: function () {
+    if (!canManage()) { return; }
+    var st = schedReadForm();
+    st.targets = [];
+    openScheduleSheet(st.id);
   },
   schedAskDel: function (el) {
     if (!canManage()) { toast('관리자·팀장만 일정을 삭제할 수 있습니다.'); return; }
@@ -3701,24 +3825,33 @@ var ACTIONS = {
   schedSave: function (el) {
     if (!canManage()) { toast('관리자·팀장만 일정을 저장할 수 있습니다.'); return; }
     var id = el.getAttribute('data-id') || '';
-    var date = ($('#sc_date').value || '').trim();
-    var title = ($('#sc_title').value || '').trim();
-    var time = ($('#sc_time').value || '').trim();
-    var memo = ($('#sc_memo').value || '').trim();
+    var st = schedReadForm();
+    var date = st.date;
+    var title = st.title;
+    var time = st.time;
+    var memo = st.memo;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('날짜를 선택해 주세요.'); return; }
     if (!title) { toast('일정 제목을 입력해 주세요.'); return; }
+    var tIds = (st.targets || []).slice();
+    var tNames = tIds.map(function (pid) { var p = personById(pid); return p ? p.name : ''; }).filter(Boolean);
     if (id) {
       var s = schedById(id);
       if (!s) { closeSheet(); render(); return; }
       s.date = date; s.title = title; s.time = time; s.memo = memo;
+      s.targetIds = tIds; s.targetNames = tNames;
       patchScheduleDb(s);
-      toast('일정을 수정했어요');
+      toast('일정을 수정했어요' + (tIds.length ? ' · 👤 ' + tIds.length + '명에게 알림이 갑니다' : ''));
     } else {
-      var ns = { id: uuid(), date: date, title: title, time: time, memo: memo, by: (me() ? me().name : '관리자'), at: nowHM() };
+      var ns = {
+        id: uuid(), date: date, title: title, time: time, memo: memo, by: (me() ? me().name : '관리자'), at: nowHM(),
+        targetIds: tIds, targetNames: tNames
+      };
       state.schedules.push(ns);
       insertScheduleDb(ns);
-      toast('일정을 등록했어요 · ' + shortDate(date) + ' (' + wd(date) + ')');
+      toast('일정을 등록했어요 · ' + shortDate(date) + ' (' + wd(date) + ')' +
+        (tIds.length ? '<br>👤 <b>' + tIds.length + '명</b>에게 알림이 갑니다' : ''));
     }
+    state.ui.schedEdit = null;
     state.ui.schedMonth = date.slice(0, 7);
     state.ui.schedDate = date;
     var backCal = !!state.ui.schedBackToCal;
