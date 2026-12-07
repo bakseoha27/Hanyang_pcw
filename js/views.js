@@ -2206,12 +2206,17 @@ function adminHeadcountCard() {
     : '';
 
   var offList = offs.length
-    ? '<div class="hc-list">' + offs.map(function (o) {
+    ? (hol
+      /* 일요일은 휴일 — 휴무 기록이 쌓여 있어도 줄 하나로만 보여 준다 (v52) */
+      ? '<div class="hc-exline hc-hol-off">' + offs.map(function (o) {
+        return esc(o.name) + (o.reason ? '(' + esc(o.reason) + ')' : '');
+      }).join(', ') + '</div>'
+      : '<div class="hc-list">' + offs.map(function (o) {
       return '<div class="hc-row"><span class="hc-name">' + esc(o.name) + '</span>' +
         '<span class="hc-sub">' + (o.reason ? '(' + esc(o.reason) + ')' : '(사유 미입력)') + '</span>' +
         (canManage() ? '<button class="hc-copy hc-copy-mini hc-edit" data-act="leaveDateEdit" data-id="' + o.id + '" data-src="hc" title="휴무 날짜 수정">날짜</button>' : '') +
         '</div>';
-    }).join('') + '</div>'
+    }).join('') + '</div>')
     : '';
 
   var resList = res.length
@@ -2248,7 +2253,8 @@ function adminHeadcountCard() {
     '</div>' +
     (hcNote ? '<div class="hc-exnote">' + esc(hcNote) + '</div>' : '') +
     '<div class="hc-sect">' +
-    '<div class="hc-head2"><div class="hc-t">휴무 <b>' + offs.length + '명</b>' + (offs.length ? '' : ' <span class="hc-none-inline">(없음)</span>') + '</div>' +
+    '<div class="hc-head2"><div class="hc-t">' + (hol ? '휴무 기록' : '휴무') + ' <b>' + offs.length + '명</b>' + (offs.length ? '' : ' <span class="hc-none-inline">(없음)</span>') +
+    (hol && offs.length ? ' <span class="hc-sub2">일요일 휴일 · 집계 영향 없음</span>' : '') + '</div>' +
     (canManage() ? '<button class="hc-copy" data-act="leaveManage">휴무 관리</button>' : '') +
     (canManage() ? '<button class="hc-copy" data-act="copyLeaveList" data-date="' + tk + '">복사</button>' : '') +
     '</div>' +
@@ -2570,16 +2576,19 @@ function adminTodayBody() {
     '<div class="card-head"><div><div class="sec-t">오늘 휴무</div>' +
     '<div class="muted">' + longDate(todayKey()) + ' · ' + todayLeaves.length + '명</div></div>' +
     '<button class="hc-copy" data-act="copyLeaveList" data-date="' + todayKey() + '">복사</button></div>' +
-    todayLeaves.map(function (p) {
-      var l = leaveOn(p, todayKey());
-      return '<div class="p-row" data-act="openPerson" data-id="' + p.id + '">' +
-        '<span class="av">' + esc(p.name.slice(0, 1)) + '</span>' +
-        '<span class="p-main"><span class="p-name">' + esc(p.name) + ' <span class="tag tag-job">휴무</span></span>' +
-        '<span class="p-sub">' + esc(l.reason) + ' · ' + esc(l.teamName || teamLabel(p.teamId)) + ' · 보고 ' + esc(leaveReportLabel(l.reportTo)) + '</span></span>' +
-        '<span class="p-right"><span class="badge b-off2">' + esc(shortDate(l.date)) + '</span>' +
-        '<span class="p-time">신청 ' + esc(l.at || '-') + '</span></span></div>';
-    }).join('') +
-    '<div class="hint">당일 휴무 취소는 기술인이 직접 할 수 없어 관리자에게 연락해야 합니다.</div>' +
+    (hol
+      /* 일요일은 휴일 — 쌓인 휴무 기록을 나열하지 않고 한 줄로만 (v52) */
+      ? '<div class="stat-foot hol-foot">☀️ 일요일 휴일이라 휴무 기록 <b>' + todayLeaves.length + '건</b>은 공수·인원 집계에 영향이 없어요.</div>'
+      : todayLeaves.map(function (p) {
+        var l = leaveOn(p, todayKey());
+        return '<div class="p-row" data-act="openPerson" data-id="' + p.id + '">' +
+          '<span class="av">' + esc(p.name.slice(0, 1)) + '</span>' +
+          '<span class="p-main"><span class="p-name">' + esc(p.name) + ' <span class="tag tag-job">휴무</span></span>' +
+          '<span class="p-sub">' + esc(l.reason) + ' · ' + esc(l.teamName || teamLabel(p.teamId)) + ' · 보고 ' + esc(leaveReportLabel(l.reportTo)) + '</span></span>' +
+          '<span class="p-right"><span class="badge b-off2">' + esc(shortDate(l.date)) + '</span>' +
+          '<span class="p-time">신청 ' + esc(l.at || '-') + '</span></span></div>';
+      }).join('') +
+        '<div class="hint">당일 휴무 취소는 기술인이 직접 할 수 없어 관리자에게 연락해야 합니다.</div>') +
     '</div>' : '';
 
   /* PC(≥900px)는 2단 대시보드 — 왼쪽 = 공지/토요일 조사 · 일정 · 인원 현황 · TBM 알림,
