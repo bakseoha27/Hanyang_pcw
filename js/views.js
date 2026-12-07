@@ -2895,7 +2895,9 @@ function composeDailyDigest(date) {
     lines.push('일보 제외 ' + skipT.length + '조 (' + skipT.map(function (t) { return t.name; }).join(', ') + ')');
   }
   lines.push('');
-  teams.forEach(function (t) {
+  /* 제출 대상 조 + (일보 제외 조 중 오늘 일보를 낸 조 — 빠뜨리지 않고 뒤에 모아 준다) */
+  var digTeams = teams.concat(skipT.filter(function (t) { return !!findReport(t.id, date); }));
+  digTeams.forEach(function (t) {
     var rep = findReport(t.id, date);
     var leader = leaderOf(t.id);
     if (!rep) {
@@ -2905,7 +2907,7 @@ function composeDailyDigest(date) {
       return;
     }
     var names = rep.memberNames || [];
-    lines.push('■ ' + t.name);
+    lines.push('■ ' + t.name + (t.skipReport ? ' (일보 제외)' : ''));
     lines.push('반장 : ' + (leader ? leader.name : '-'));
     lines.push('작성자 : ' + authorLabel(rep));
     lines.push('투입 : ' + names.length + '명 (' + (names.join(', ') || '-') + ')');
