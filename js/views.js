@@ -2465,9 +2465,12 @@ function adminTodayBody() {
       '<span class="av">' + esc(p.name.slice(0, 1)) + '</span>' +
       '<span class="p-main"><span class="p-name">' + esc(p.name) + ' ' +
       (p.role === 'leader' ? '<span class="tag tag-leader">반장</span>' : '') +
+      (p.lifting ? '<span class="tag tag-lift">양중</span>' : '') +
       (p.admin ? '<span class="tag tag-admin">관리자</span>' : '') + '</span>' +
       '<span class="p-sub">' + teamLabel(p.teamId) + ' · ' + birthText(p.birth) + '생' + (isAdminView() ? ' · ' + won(p.price) + '원' : '') + '</span></span>' +
-      '<span class="p-right">' + statusBadge(p) + '</span>' +
+      '<span class="p-right">' +
+      (isAdminView() ? '<button class="lift-tgl' + (p.lifting ? ' on' : '') + '" data-act="liftQuickToggle" data-id="' + p.id + '" aria-label="' + esc(p.name) + ' 양중 권한" aria-pressed="' + (p.lifting ? 'true' : 'false') + '" title="양중 권한 주기 · 해제">🏗️</button>' : '') +
+      statusBadge(p) + '</span>' +
       '</div>';
   }).join('');
 
@@ -2579,13 +2582,14 @@ function adminPeopleList() {
 }
 
 /* ---------- 인원별 출퇴근 : [필터] 다중 선택 (역할·직종) ---------- */
-var DASH_ROLE_OPTS = [['admin', '관리자'], ['leader', '팀장'], ['용접공', '용접공'], ['배관공', '배관공'], ['보통인부', '보통인부'], ['edu', '교육중']];
+var DASH_ROLE_OPTS = [['admin', '관리자'], ['leader', '팀장'], ['lifting', '양중'], ['용접공', '용접공'], ['배관공', '배관공'], ['보통인부', '보통인부'], ['edu', '교육중']];
 function dashRoleSel() {
   return Array.isArray(state.ui.dashRoleFilter) ? state.ui.dashRoleFilter : [];
 }
 function dashRoleMatch(p, key) {
   if (key === 'admin') { return !!p.admin; }
   if (key === 'leader') { return !p.admin && p.role === 'leader'; }
+  if (key === 'lifting') { return !!p.lifting; }   /* 양중 권한 (v51) */
   if (key === 'edu') { return attTypeOf(p, todayKey()) === 'edu'; }   /* 오늘 교육중 (v33) */
   return ((p && p.job) || '') === key;
 }
@@ -2762,6 +2766,8 @@ function adminTeams() {
         sub += ' · ' + cparts.map(function (x) { return esc(x.n) + ' ' + x.c + '명'; }).join(' · ');
       }
     }
+    var liftN = mem.filter(function (m) { return m.lifting; }).length;
+    if (liftN) { sub += ' · 양중 ' + liftN + '명'; }
     if (isAdminView()) { sub += ' · 평균 ' + won(avgOf(mem)) + '원'; }
     return '<div class="card team-card" data-teamcard="1" data-teamid="' + t.id + '">' +
       '<div class="card-head" style="margin-bottom:6px">' +
@@ -4021,6 +4027,9 @@ function adminLiftCard() {
   var tg = ppeTargets(d);
   var done = 0;
   tg.list.forEach(function (x) { var s = ppeSigOn(x.p.id, PPE_MASK_KEY, d); if (s && s.signed) { done++; } });
+  /* 양중 권한을 가진 사람 — 이 카드에서 바로 주고 뺀다 (v51) */
+  var liftPs = activePeople().filter(function (p) { return p.lifting; })
+    .sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ko'); });
   return '<div class="card lift-admin">' +
     '<div class="card-head"><div class="sec-t">🏗️ 양중</div>' +
     '<span class="pill-mini">오늘</span></div>' +
@@ -4028,6 +4037,14 @@ function adminLiftCard() {
     '<span>반입 <b>' + dl + '</b></span><span>지게차 <b>' + fk + '</b></span>' +
     '<span>입고 중 <b>' + wait + '</b></span>' +
     '<span>보호구 미서명 <b>' + (tg.list.length - done) + '</b></span></div>' +
+    '<div class="lift-role">' +
+    '<div class="lift-role-top"><span class="lr-lab">양중 권한</span><b>' + liftPs.length + '명</b></div>' +
+    '<div class="lift-role-names">' + (liftPs.length
+      ? liftPs.map(function (p) { return '<span class="tag tag-lift">' + esc(p.name) + '</span>'; }).join('')
+      : '<span class="muted">아직 없습니다</span>') + '</div>' +
+    '<button class="btn btn-line sm block" style="margin-top:8px" data-act="liftRoleSheet">양중 권한 주기 · 해제</button>' +
+    '<div class="hint">아래 버튼을 누르면 누구에게 줄지 바로 고를 수 있어요. 양중 권한이 있으면 로그인할 때 <b>[양중]</b> 을 고를 수 있습니다.</div>' +
+    '</div>' +
     '<button class="btn btn-line sm block" style="margin-top:10px" data-act="role" data-role="lifting">양중 화면 열기 ›</button>' +
     '</div>';
 }

@@ -215,6 +215,39 @@ function openTeamSkipSheet() {
     '<button class="btn btn-primary" data-act="teamSkipSave">저장</button>');
 }
 
+/* ---------------- 양중 권한 주기 · 해제 (v51 · 2026-12-07) ----------------
+   관리자만. 인원 이름을 누르면 그 자리에서 바로 켜지고 꺼진다(바로 저장).
+   · 인원별 출퇴근 목록 줄의 🏗️ 버튼과 같은 일을, 한 화면에서 여러 명 연달아 한다
+   · 잘못 눌렀으면 한 번 더 누르면 되돌아간다 (단가·팀·다른 권한은 건드리지 않음) */
+function openLiftRoleSheet() {
+  if (!isAdminView()) { toast('관리자만 양중 권한을 바꿀 수 있습니다.'); return; }
+  var order = {};
+  state.teams.forEach(function (t, i) { order[t.id] = i; });
+  var list = activePeople().sort(function (a, b) {
+    if (!!a.lifting !== !!b.lifting) { return a.lifting ? -1 : 1; }   /* 양중 권한자 먼저 */
+    var ta = a.teamId ? (order[a.teamId] === undefined ? 90 : order[a.teamId]) : 99;
+    var tb = b.teamId ? (order[b.teamId] === undefined ? 90 : order[b.teamId]) : 99;
+    if (ta !== tb) { return ta - tb; }
+    return String(a.name).localeCompare(String(b.name), 'ko');
+  });
+  var n = list.filter(function (p) { return p.lifting; }).length;
+  var body = '<div class="hint" style="margin:0 0 8px">양중 역할을 줄 사람을 눌러 주세요. 누르면 <b>바로 저장</b>되고, 한 번 더 누르면 해제됩니다.<br>양중 권한이 있으면 로그인할 때 <b>[양중]</b> 을 골라 반입·지게차·자재·공도구 화면으로 들어가고, <b>단가는 나오지 않습니다.</b></div>' +
+    (list.length ? list.map(function (p) {
+      var on = !!p.lifting;
+      return '<div class="p-row skip-row' + (on ? ' on' : '') + '" data-act="liftRoleToggle" data-id="' + p.id + '" role="checkbox" aria-checked="' + (on ? 'true' : 'false') + '">' +
+        '<span class="skip-box" aria-hidden="true">' + (on ? '✓' : '') + '</span>' +
+        '<span class="p-main"><span class="p-name">' + esc(p.name) +
+        (p.role === 'leader' ? ' <span class="tag tag-leader">반장</span>' : '') +
+        (p.admin ? ' <span class="tag tag-admin">관리자</span>' : '') + ' ' +
+        (on ? '<span class="tag tag-lift">양중</span>' : '') + '</span>' +
+        '<span class="p-sub">' + esc(teamLabel(p.teamId)) + ' · ' + esc(p.job || '-') + '</span></span>' +
+        '<span class="p-right">' + (on ? '<span class="badge b-ok">양중</span>' : '<span class="badge b-mute">권한 없음</span>') + '</span></div>';
+    }).join('') : '<div class="empty">재직 인원이 없습니다.</div>') +
+    '<div class="hint">양중 권한 <b>' + n + '명</b> · 재직 <b>' + list.length + '명</b></div>';
+  openSheet('🏗️ 양중 권한 주기 · 해제', body,
+    '<button class="btn btn-primary" data-act="closeSheet">완료</button>');
+}
+
 /* ---------------- 이전 날짜 공수 추가 (기술인 · 미래 불가) ---------------- */
 function pastAttHTML(d) {
   d = d || todayKeyAdd(-1);
@@ -2795,6 +2828,38 @@ var ACTIONS = {
     openPerson(p.id);
     toast('<b>' + esc(p.name) + '</b> 님 양중 권한을 ' + (p.lifting ? '부여' : '해제') + '했어요' +
       (p.lifting ? '<br>로그인 화면에서 <b>[양중]</b> 을 고르면 양중 화면으로 들어갑니다' : ''));
+  },
+  /* ----- 양중 권한 한 번에 주기 · 해제 (v51 · 2026-12-07) -----
+     · 인원 목록 줄의 🏗️ 를 누르면 그 자리에서 바로 켜고 끈다 (상세를 열지 않는다)
+     · [양중 권한 주기 · 해제] 시트에서 여러 명을 연달아 켜고 끈다 */
+  liftQuickToggle: function (el) {
+    if (!isAdminView()) { toast('관리자만 양중 권한을 바꿀 수 있습니다.'); return; }
+    var p = personById(el.getAttribute('data-id'));
+    if (!p) { return; }
+    p.lifting = !p.lifting;
+    patchWorker(p.id, { is_lifting: p.lifting }, '양중 권한 변경');
+    if (!canLifting() && state.role === 'lifting') { state.role = 'worker'; }
+    render();
+    toast('<b>' + esc(p.name) + '</b> 님 양중 권한을 ' + (p.lifting ? '부여' : '해제') + '했어요');
+  },
+  liftRoleSheet: function () {
+    if (!isAdminView()) { toast('관리자만 양중 권한을 바꿀 수 있습니다.'); return; }
+    openLiftRoleSheet();
+  },
+  liftRoleToggle: function (el) {
+    if (!isAdminView()) { toast('관리자만 양중 권한을 바꿀 수 있습니다.'); return; }
+    var p = personById(el.getAttribute('data-id'));
+    if (!p) { return; }
+    p.lifting = !p.lifting;
+    patchWorker(p.id, { is_lifting: p.lifting }, '양중 권한 변경');
+    if (!canLifting() && state.role === 'lifting') { state.role = 'worker'; }
+    var sb = $('#sheetBody');
+    var st = sb ? sb.scrollTop : 0;
+    render();
+    openLiftRoleSheet();
+    var sb2 = $('#sheetBody');
+    if (sb2) { sb2.scrollTop = st; }
+    toast('<b>' + esc(p.name) + '</b> 님 양중 권한을 ' + (p.lifting ? '부여' : '해제') + '했어요');
   },
   restore: function (el) {
     var p = personById(el.getAttribute('data-id'));
