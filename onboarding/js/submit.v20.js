@@ -408,12 +408,6 @@
      · 기술인이 이미 적은 값이 있으면 덮어쓰지 않고 [이 값으로 넣기] 를 보여 준다 */
   var semiAuto = { value: '', res: null, reading: false };
 
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
-    });
-  }
-
   function sameCareerText(a, b) {
     return String(a || '').replace(/\s+/g, '') !== '' && String(a || '').replace(/\s+/g, '') === String(b || '').replace(/\s+/g, '');
   }
