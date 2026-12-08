@@ -406,7 +406,7 @@
      · 기간이 겹치면 한 번만 세고(interval merge), 어떤 기간을 합쳤는지 작은 안내로 보여 준다
      · 스캔본처럼 글자를 읽지 못하면 아무것도 바꾸지 않고 직접 입력을 그대로 둔다
      · 기술인이 이미 적은 값이 있으면 덮어쓰지 않고 [이 값으로 넣기] 를 보여 준다 */
-  var semiAuto = { value: '', res: null, reading: false };
+  var semiAuto = { value: '', res: null, reading: false, tried: false };
 
   function sameCareerText(a, b) {
     return String(a || '').replace(/\s+/g, '') !== '' && String(a || '').replace(/\s+/g, '') === String(b || '').replace(/\s+/g, '');
@@ -430,7 +430,14 @@
     }
     if (!res || !res.ok) {
       if (box) { box.classList.add('hide'); }
-      if (line) { line.classList.add('hide'); line.textContent = ''; }
+      var noRead = semiAuto.tried && state.files.career && !state.files.career.existing;
+      if (line) {
+        line.classList.toggle('hide', !noRead);
+        line.style.color = '#B54708';
+        line.innerHTML = noRead
+          ? '\u26a0\ufe0f 경력증명서의 글자를 읽지 못했어요. <b>반도체 경력은 직접 적어 주세요.</b>'
+          : '';
+      }
       return;
     }
 
@@ -499,6 +506,7 @@
     if (!state.files.career || state.files.career.file !== file) { return; }
 
     semiAuto.reading = false;
+    semiAuto.tried = true;
     semiAuto.res = res && res.ok ? res : null;
     careerHint();
     insuranceHint();
