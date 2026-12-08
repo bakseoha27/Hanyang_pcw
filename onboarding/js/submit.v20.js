@@ -407,6 +407,19 @@
      · 스캔본처럼 글자를 읽지 못하면 아무것도 바꾸지 않고 직접 입력을 그대로 둔다
      · 기술인이 이미 적은 값이 있으면 덮어쓰지 않고 [이 값으로 넣기] 를 보여 준다 */
   var semiAuto = { value: '', res: null, reading: false, tried: false };
+  /* 안내 박스 접기/펼치기 (v20 더보기) — 기본은 한 줄만 보이고, [더보기]로 상세를 편다 */
+  var careerAutoView = { open: false, manual: null, applied: null };
+
+  function paintCareerAuto(open) {
+    careerAutoView.open = !!open;
+    var body = $('#careerAutoBody');
+    var btn = $('#careerAutoToggle');
+    if (body) { body.classList.toggle('hide', !careerAutoView.open); }
+    if (btn) {
+      btn.textContent = careerAutoView.open ? '\uc811\uae30 \u25b4' : '\ub354\ubcf4\uae30 \u25be';
+      btn.setAttribute('aria-expanded', careerAutoView.open ? 'true' : 'false');
+    }
+  }
 
   function sameCareerText(a, b) {
     return String(a || '').replace(/\s+/g, '') !== '' && String(a || '').replace(/\s+/g, '') === String(b || '').replace(/\s+/g, '');
@@ -458,6 +471,11 @@
       var clearBtn = $('#careerAutoClear');
       if (useBtn) { useBtn.classList.toggle('hide', applied); }
       if (clearBtn) { clearBtn.classList.toggle('hide', !applied); }
+      /* 값이 이미 들어가 있으면 한 줄로 접어 두고, [이 값으로 넣기] 가 필요한 상태는 펼쳐 둔다.
+         사용자가 직접 여닫은 뒤에는 그 선택을 따른다 (상태가 바뀌면 다시 자동으로). */
+      if (careerAutoView.manual !== null && careerAutoView.applied !== applied) { careerAutoView.manual = null; }
+      careerAutoView.applied = applied;
+      paintCareerAuto(careerAutoView.manual === null ? !applied : careerAutoView.manual);
     }
     if (line) {
       line.classList.remove('hide');
@@ -474,6 +492,7 @@
     if (!res || !res.ok || !field) { return; }
     field.value = res.label;
     semiAuto.value = res.label;
+    careerAutoView.manual = null;
     renderCareerAuto();
     updateProgress();
   }
@@ -485,6 +504,7 @@
     cur.kind = '';
     semiAuto.res = null;
     semiAuto.reading = true;
+    careerAutoView.manual = null;
     careerHint();
     renderCareerAuto();
 
@@ -2332,8 +2352,21 @@
       var field = $('#semi_career');
       if (field) { field.value = ''; }
       semiAuto.value = '';
+      careerAutoView.manual = null;
       renderCareerAuto();
       updateProgress();
+    });
+  }
+  /* [더보기 ▾] / [접기 ▴] — 상세 내용(합친 기간·지우기 버튼)을 여닿는다 */
+  var careerToggleBtn = $('#careerAutoToggle');
+  if (careerToggleBtn) {
+    careerToggleBtn.addEventListener('click', function () {
+      careerAutoView.manual = !careerAutoView.open;
+      paintCareerAuto(careerAutoView.manual);
+      if (careerAutoView.manual) {
+        var body = $('#careerAutoBody');
+        if (body) { try { body.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) { /* 무시 */ } }
+      }
     });
   }
   var semiField = $('#semi_career');
