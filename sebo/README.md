@@ -1,0 +1,63 @@
+# 세보 신규입사자 서류 (sebo)
+
+세보 신규입사자용 **모바일 제출 페이지**와 **관리자 페이지**입니다.
+한양 신규입사자 서류 사이트(`onboarding/`)와 화면·기능·규칙은 같지만, **취합·DB·파일·인증이 완전히 분리**되어
+한양·중원 자료와 섞이지 않습니다 (2026-12-16).
+
+- 제출: `https://bakseoha27.github.io/Hanyang_pcw/sebo/`
+- 관리자: `https://bakseoha27.github.io/Hanyang_pcw/sebo/admin.html`
+
+## 한양(onboarding/)과 나뉘어 있는 것
+
+| 구분 | 한양 | 세보 |
+|---|---|---|
+| 제출 테이블 | `onboarding_submissions` | **`sebo_submissions`** |
+| 문자 인증 테이블 | `onboarding_otps` | **`sebo_otps`** |
+| 관리자 명단 | `onboarding_admins` | **`sebo_admins`** (같은 7명) |
+| 업체 목록 | `onboarding_vendors` | **`sebo_vendors`** (처음엔 비어 있음) |
+| 파일 버킷 | `onboarding-docs` | **`sebo-docs`** (비공개 · 파일당 25MB) |
+| Edge Function | `onboarding-otp` · `onboarding-admin` | **`sebo-otp`** · **`sebo-admin`** |
+| 단가 동기화 트리거 | `trg_sync_onboarding_wage` (앱 `workers`) | **없음** (한양 앱 전용) |
+| 24시간 관리자 토큰 서명 | `ob-admin-session-v1` | `sebo-admin-session-v1` |
+| 브라우저 저장 키 | `ob_admin_session_v2` · `ob_otp_v1` | `sebo_admin_session_v2` · `sebo_otp_v1` |
+
+- 한양 관리자 토큰으로 `sebo-admin`을 부를 수 없고, 세보 토큰으로 `onboarding-admin`을 부를 수 없습니다(401).
+- 한양 `workers` 테이블은 읽지 않습니다 → 관리자 상단 **홍채등록일 지남 · 앱 미가입** 알림은 세보에서 항상 0명(숨김)입니다.
+  (세보와 연결된 사내 앱 명단이 아직 없기 때문입니다.)
+
+## 한양과 똑같이 둔 것
+
+- 관리자 7명(박서하·김근하·이애영·이진수·김창겸·임재운·이빈)과 관리자 암호 `Pcw@2026!hy`(24시간 자동 로그인)
+- 게스트 암호 `PcwGuest!2026`
+- 제출 폼 규칙 전체 — 문자 본인인증, 게스트 모드, 용접사 추가서류, 검진 D2·1년 판별, HEIC 변환,
+  경력증명서 자동 계산, 단가로 직종 자동 분류, 본인 수정(재제출) 이력
+- 관리자 탭 7개(진행중·취합완료·🎓 교육·보류·확정·퇴사·전체), 상태·단가 인라인 수정, ZIP(사람별/종류별),
+  엑셀 취합(`확정 (2)` 시트 1:1), P5 PH1 명단 엑셀, 퇴사일자 클릭 수정
+- 솔라피 문자 발송(같은 고정 IP 프록시 · 하루 한도 공유)
+
+## 세보에서 달라진 표기
+
+- 화면 제목: `세보 신규입사자 서류 제출` · `세보 서류관리`
+- `한양교육일자` → `세보교육일자` (DB 컬럼은 그대로 `hire_date`)
+- 내려받는 파일 이름 앞에 `세보_` — `세보_신규입사자_서류취합_YYYYMMDD.xlsx`,
+  `세보_신규입사자_서류_YYYYMMDD.zip`, `세보_신규입사자_서류_종류별_YYYYMMDD.zip`
+- 예시 이름은 `홍길동` (실제 인물 이름 없음)
+
+## 배포
+
+```bash
+# 프론트엔드 (이 폴더를 그대로 푸시)
+cd work/gh-hanyang-pcw && git add sebo && git commit -m "..." && git push
+
+# 엣지 함수
+python3 projects/onboarding-portal/deploy_fn.py sebo-otp work/sebo-build/sebo-otp.ts
+python3 projects/onboarding-portal/deploy_fn.py sebo-admin work/sebo-build/sebo-admin.ts
+```
+
+DB·버킷·트리거 정의: `projects/onboarding-portal/supabase-sebo.sql` (여러 번 실행해도 안전).
+
+관리자를 추가하려면 `sebo_admins` 에 넣습니다.
+
+```sql
+insert into public.sebo_admins (name, phone) values ('이름', '010-0000-0000');
+```
