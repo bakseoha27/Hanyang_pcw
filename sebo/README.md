@@ -13,7 +13,7 @@
 |---|---|---|
 | 제출 테이블 | `onboarding_submissions` | **`sebo_submissions`** |
 | 문자 인증 테이블 | `onboarding_otps` | **`sebo_otps`** |
-| 관리자 명단 | `onboarding_admins` | **`sebo_admins`** (같은 7명) |
+| 관리자 명단 | `onboarding_admins` | **`sebo_admins`** (한양과 같은 관리자 명단) |
 | 업체 목록 | `onboarding_vendors` | **`sebo_vendors`** (처음엔 비어 있음) |
 | 파일 버킷 | `onboarding-docs` | **`sebo-docs`** (비공개 · 파일당 25MB) |
 | Edge Function | `onboarding-otp` · `onboarding-admin` | **`sebo-otp`** · **`sebo-admin`** |
@@ -27,8 +27,8 @@
 
 ## 한양과 똑같이 둔 것
 
-- 관리자 7명(박서하·김근하·이애영·이진수·김창겸·임재운·이빈)과 관리자 암호 `Pcw@2026!hy`(24시간 자동 로그인)
-- 게스트 암호 `PcwGuest!2026`
+- 관리자 인증은 DB 화이트리스트(`sebo_admins`, 이름·전화번호)와 공통 관리자 암호(`app_secrets.admin_passcode`, Edge Function 에서만 대조)로 동작합니다(24시간 자동 로그인)
+- 게스트 모드는 Supabase Secret `GUEST_PASSCODE` 로만 확인합니다(암호 원문은 저장소에 두지 않습니다)
 - 제출 폼 규칙 전체 — 문자 본인인증, 게스트 모드, 용접사 추가서류, 검진 D2·1년 판별, HEIC 변환,
   경력증명서 자동 계산, 단가로 직종 자동 분류, 본인 수정(재제출) 이력
 - 관리자 탭 7개(진행중·취합완료·🎓 교육·보류·확정·퇴사·전체), 상태·단가 인라인 수정, ZIP(사람별/종류별),
