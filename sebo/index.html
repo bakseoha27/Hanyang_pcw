@@ -111,6 +111,19 @@
         </div>
       </div>
 
+      <!-- 비상연락망 (2026-12-28) — 번호 + 관계 -->
+      <div class="grid2">
+        <div class="field">
+          <label for="emergency_phone">비상연락망<span class="req">*</span></label>
+          <input type="tel" id="emergency_phone" inputmode="numeric" autocomplete="off" placeholder="010-0000-0000" maxlength="13">
+        </div>
+        <div class="field">
+          <label for="emergency_relation">관계<span class="req">*</span></label>
+          <input type="text" id="emergency_relation" autocomplete="off" placeholder="예) 부, 모, 배우자" maxlength="20">
+        </div>
+      </div>
+      <p class="sub" style="margin:-6px 0 13px;font-size:11.5px;color:#667085">급한 일이 생겼을 때 연락할 가족·지인의 번호와 관계를 적어 주세요.</p>
+
     </section>
 
     <!-- 2. 근무 / 급여 -->
@@ -577,6 +590,6 @@
 <script src="vendor/pdfjs/pdf.min.js"></script>
 <script src="js/exam.js"></script>
 <script src="js/career.js"></script>
-<script src="js/submit.v21.js"></script>
+<script src="js/submit.v22.js"></script>
 </body>
 </html>
