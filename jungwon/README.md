@@ -99,8 +99,22 @@
 ## 파일 이름의 `v2`
 
 `jungwon/` 화면이 한양 pcw 앱의 서비스워커(`/sw.js`, 캐시 우선)에 걸려 옛 스크립트가 뜨지 않도록
-`js/submit.v4.js` · `js/admin.v4.js` · `js/config.v2.js` 처럼 **파일 이름에 판을 붙여** 부릅니다.
-안의 내용을 고칠 때는 그 파일의 판을 한 단계 올리고(`v3` → `v4`) `index.html` · `admin.html` 의 `<script src>` 도 같이 바꿉니다.
+`js/submit.v5.js` · `js/admin.v4.js` · `js/config.v2.js` 처럼 **파일 이름에 판을 붙여** 부릅니다.
+안의 내용을 고칠 때는 그 파일의 판을 한 단계 올리고(`v4` → `v5`) `index.html` · `admin.html` 의 `<script src>` 도 같이 바꿉니다.
 
 > 2026-12-01: 통장사본 칸 추가(bank) · ZIP 6종 · 연명부 양식 → `submit.v4.js` · `admin.v3.js` · `config.v2.js`.
 > 2026-12-01: 입사일 날짜만(`yyyy-mm-dd`) · 계좌/주민/전화 `-` · 은행명 `농협은행`/`우리은행` → `admin.v4.js`(Edge Function `jungwon-admin` 함께).
+> 2026-12-29: 사진 첨부 보강(file.type 빈 값·octet-stream 확장자 인식 · 아이폰 HEIC heic2any 변환) → `submit.v5.js` · `vendor/heic2any.min.js`.
+
+## 사진 첨부 보강 — v5 (2026-12-29)
+
+"서류 사진이 안 들어간다"는 제보로 제출 폼(`js/submit.v5.js`)을 보강했습니다 (한양 `submit.v22.js`·세보 `submit.v23.js` 와 같은 수정).
+
+- **file.type 이 빈 문자열·`application/octet-stream` 으로 오는 사진**도 확장자(jpg·jpeg·jfif·png·webp·gif·bmp·avif·heic·heif)로 사진인지 알아봅니다
+  (카카오톡 인앱·일부 안드로이드 파일 선택기에서 생기던 "사진 또는 PDF 파일만 올릴 수 있어요" 차단 해소)
+- **아이폰 HEIC/HEIF 사진**: 브라우저가 `<img>` 로 못 여는 경우(크롬·안드로이드·인앱 웹뷰) 그때만 `vendor/heic2any.min.js`(heic2any 0.0.4 · MIT · libheif wasm)를 불러와 JPG 로 바꿔 저장합니다.
+  사파리처럼 HEIC 를 바로 여는 브라우저는 기존처럼 바로 JPG 로 바꿉니다.
+- **증명사진(photo) 칸**도 다른 칸과 같이 HEIC 변환·오류 안내를 하도록 맞췄습니다
+- 미리보기 썸네일은 변환된 JPG(blob)를 사용합니다 (HEIC 원본은 브라우저가 못 그림)
+- 칸 구성·검증·저장 로직(중원 고유 항목·양식)은 바뀌지 않았습니다.
+- `vendor/heic2any.min.js` 출처: https://github.com/alexcorvi/heic2any (MIT) — 같은 폴더 `heic2any.NOTICE.txt` 참고

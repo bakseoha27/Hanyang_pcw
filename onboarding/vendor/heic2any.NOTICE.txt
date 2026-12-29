@@ -1,0 +1,14 @@
+heic2any v0.0.4 — HEIC/HEIF → JPEG/PNG/GIF converter for the browser
+(libheif compiled to WebAssembly; bundled as heic2any.min.js)
+
+- Source : https://github.com/alexcorvi/heic2any
+- Package: https://www.npmjs.com/package/heic2any (v0.0.4)
+- Author : Alex Corvi
+- License: MIT (declared in package.json — "license": "MIT")
+
+File: vendor/heic2any.min.js, downloaded from
+https://unpkg.com/heic2any@0.0.4/dist/heic2any.min.js (1,351,840 bytes, unmodified)
+
+Used by onboarding/js/submit.v22.js only when an iPhone HEIC/HEIF photo cannot be
+decoded by the browser itself (Chrome / Android / in-app webviews). It is
+loaded on demand, not on initial page load.
