@@ -52,6 +52,19 @@
 - 엑셀 취합(`확정 (2)` A~T)은 원본 양식 그대로 — 비상연락망 열이 없어 열을 더하지 않는다
 - 2026-12-28 이전 제출분은 두 칸이 비어 있다 (관리자 상세에서 채울 수 있음)
 
+## 사진 첨부 보강 — v23 (2026-12-29)
+
+"세보 서류 사진이 안 들어간다"는 제보로 제출 폼(`js/submit.v23.js`)을 보강했습니다.
+
+- **file.type 이 빈 문자열·`application/octet-stream` 으로 오는 사진**도 확장자(jpg·jpeg·jfif·png·webp·gif·bmp·avif·heic·heif)로 사진인지 알아봅니다
+  (카카오톡 인앱·일부 안드로이드 파일 선택기에서 생기던 "사진 또는 PDF 파일만 올릴 수 있어요" 차단 해소)
+- **아이폰 HEIC/HEIF 사진**: 브라우저가 `<img>` 로 못 여는 경우(크롬·안드로이드·인앱 웹뷰) 그때만 `vendor/heic2any.min.js`(heic2any 0.0.4 · MIT · libheif wasm)를 불러와 JPG 로 바꿔 저장합니다.
+  사파리처럼 HEIC 를 바로 여는 브라우저는 기존처럼 바로 JPG 로 바꿉니다.
+- **증명사진(photo) 칸**도 다른 칸과 같이 HEIC 변환·오류 안내를 하도록 맞췄습니다 (예전에는 HEIC 에서 "사진을 읽지 못했어요"만 떴음)
+- 미리보기 썸네일은 변환된 JPG(blob)를 사용합니다 (HEIC 원본은 브라우저가 못 그림)
+- 한양(`onboarding/`·`submit.v21.js`)·중원은 바뀌지 않았습니다.
+- `vendor/heic2any.min.js` 출처: https://github.com/alexcorvi/heic2any (MIT) — 같은 폴더 `heic2any.NOTICE.txt` 참고
+
 ## 배포
 
 ```bash
