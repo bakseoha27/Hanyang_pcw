@@ -126,8 +126,6 @@
           <select id="dfField" title="날짜 기준">
             <option value="">기준 ▾</option>
             <option value="hire">세보교육일</option>
-            <option value="iris">홍채등록일</option>
-            <option value="resign">퇴사일</option>
           </select>
           <input type="date" id="dfDate" title="기준 날짜">
           <button type="button" id="dfClear" title="날짜 검색 초기화">✕</button>
@@ -143,10 +141,6 @@
           <option value="">정렬: 기본</option>
           <option value="hire:1">세보교육 최신순 ↓</option>
           <option value="hire:-1">세보교육 오래된순 ↑</option>
-          <option value="iris:1">홍채등록 최신순 ↓</option>
-          <option value="iris:-1">홍채등록 오래된순 ↑</option>
-          <option value="resign:1">퇴사일 최신순 ↓</option>
-          <option value="resign:-1">퇴사일 오래된순 ↑</option>
         </select>
           <select id="bulkSel" class="bulksel" disabled title="선택한 인원 처리">
             <option value="">선택한 인원 처리 ▾</option>
@@ -170,8 +164,6 @@
                 <th>생년월일</th>
                 <th>연락처</th>
                 <th class="c-date sortable" data-sort="hire" title="누리면 정렬 (최신순/오래된순)">세보교육일자<span class="sar"></span></th>
-                <th class="c-date sortable" data-sort="iris" title="누르면 정렬 (최신순/오래된순)">홍채등록일자<span class="sar"></span></th>
-                <th class="sortable" data-sort="resign" title="누르면 정렬 (최신순/오래된순)">퇴사일자<span class="sar"></span></th>
                 <th class="c-wage">단가</th>
                 <th class="c-gender">성별</th>
                 <th class="c-note">특이사항</th>
@@ -262,16 +254,6 @@
           <input type="date" id="m_hire">
         </div>
         <div class="field">
-          <label for="m_iris">홍채등록일자</label>
-          <input type="date" id="m_iris">
-        </div>
-      </div>
-      <div class="grid2">
-        <div class="field">
-          <label for="m_resign">퇴사일자</label>
-          <input type="date" id="m_resign">
-        </div>
-        <div class="field">
           <label for="m_worker_no">근로자번호<span class="opt">P5 명단</span></label>
           <input type="text" id="m_worker_no" inputmode="numeric" placeholder="예) 25165593" autocomplete="off">
         </div>
@@ -304,7 +286,7 @@
         <label for="m_note">특이사항</label>
         <textarea id="m_note" rows="2" placeholder="예) 12/1 첫 출근, 안전교육 이수 (적은 관리자 이름이 자동으로 붙습니다)"></textarea>
       </div>
-      <p class="sub" style="margin:2px 0 12px;color:#98A2B3;font-size:11.5px">서류 없이 기본 정보만 등록합니다. 퇴사일자를 적으면 목록에 <b>퇴사</b>로 표시되고 [전체] 탭 퇴사 필터에 나옵니다.</p>
+      <p class="sub" style="margin:2px 0 12px;color:#98A2B3;font-size:11.5px">서류 없이 기본 정보만 등록합니다.</p>
       <button class="btn" id="m_save">등록</button>
     </div>
   </div>
@@ -332,6 +314,6 @@
 <script src="vendor/pdfjs/pdf.min.js"></script>
 <script src="js/exam.js"></script>
 <script src="js/config.v13.js"></script>
-<script src="js/admin.v27.js"></script>
+<script src="js/admin.v28.js"></script>
 </body>
 </html>
